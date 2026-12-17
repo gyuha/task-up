@@ -1,15 +1,16 @@
-import { CircleDashed, Ellipsis, ListChecks, LogOut, Pencil, Plus, Search, Settings, Trash2 } from 'lucide-react';
+import { CircleDashed, Ellipsis, LayoutGrid, ListChecks, LogOut, Pencil, Plus, Search, Settings, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, Outlet, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { useSend, useSpaces, useWorkspace, type Space, type TaskList, type User } from './api';
+import { Link, NavLink, Outlet, useMatch, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useSend, useSpaces, useWorkspace, type Space, type TaskList, type Account } from './api';
 import { Menu, MenuItem } from './fields';
 import { useConnection, useLive } from './live';
+import { SettingsNav } from './settings/SettingsPage';
 import { StatusEditor } from './StatusEditor';
 import { Avatar, NameDialog, Popover } from './ui';
 
 type Naming = { title: string; initial?: string; submit: (name: string) => void };
 
-export function Shell({ me }: { me: User }) {
+export function Shell({ me }: { me: Account }) {
   useConnection();
   const { online } = useLive();
   const spaces = useSpaces();
@@ -17,6 +18,7 @@ export function Shell({ me }: { me: User }) {
   const send = useSend();
   const navigate = useNavigate();
   const { view = 'list', listId } = useParams();
+  const inSettings = useMatch('/settings/:page') !== null;
   const [naming, setNaming] = useState<Naming | null>(null);
   const [editingStatuses, setEditingStatuses] = useState<number | null>(null);
 
@@ -50,8 +52,11 @@ export function Shell({ me }: { me: User }) {
           )}
         </Popover>
       </header>
+      <nav className="rail" aria-label="Main"><Link to="/" className={`rail-item${inSettings ? '' : ' on'}`}><span><LayoutGrid size={18} /></span>Space</Link>
+        <Link to="/settings/general" className={`rail-item rail-settings${inSettings ? ' on' : ''}`}><span><Settings size={18} /></span>Settings</Link>
+      </nav>
       <div className="frame">
-        <aside className="sidebar">
+        {inSettings ? <SettingsNav me={me} /> : <aside className="sidebar">
           <div className="sidebar-head">
             Home
             <button className="btn icon" aria-label="New Space" title="New Space" onClick={newSpace}><Plus size={16} /></button>
@@ -88,8 +93,7 @@ export function Shell({ me }: { me: User }) {
             </div>
           ))}
           <button className="side-row muted" onClick={newSpace}><Plus size={16} /> New Space</button>
-          <Link to="/settings/general" className="side-row side-settings"><Settings size={16} /> Settings</Link>
-        </aside>
+        </aside>}
         <main className="main"><Outlet /></main>
       </div>
       {naming && <NameDialog {...naming} close={() => setNaming(null)} />}

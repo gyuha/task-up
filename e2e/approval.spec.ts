@@ -1,7 +1,7 @@
 import { expect, test, type Browser } from '@playwright/test';
 import { openList } from './helpers';
 
-const sidebarSettings = (page: import('@playwright/test').Page) => page.locator('.sidebar').getByRole('link', { name: 'Settings' });
+const sidebarSettings = (page: import('@playwright/test').Page) => page.locator('.rail').getByRole('link', { name: 'Settings' });
 
 async function guestContext(browser: Browser) {
   const context = await browser.newContext({ baseURL: 'http://127.0.0.1:5311', viewport: { width: 1440, height: 900 }, locale: 'en-US' });
@@ -129,6 +129,6 @@ test('설정: 내 정보와 비밀번호, Space의 태그를 관리한다', asyn
   await card.getByRole('button', { name: `Edit fields of ${space.name}` }).click();
   await expect(page.getByRole('dialog', { name: `Fields in ${space.name}` })).toBeVisible();
   await page.keyboard.press('Escape');
-  await page.getByRole('link', { name: 'Back to app' }).click();
+  await page.locator('.rail').getByRole('link', { name: 'Space' }).click();
   await expect(page.getByRole('navigation', { name: 'Views' })).toBeVisible();
 });

@@ -14,8 +14,8 @@ export function App() {
   return (
     <>
       <Routes>
-        <Route path="/settings/:page" element={<SettingsPage me={me.data} />} />
         <Route element={<Shell me={me.data} />}>
+          <Route path="/settings/:page" element={<SettingsPage me={me.data} />} />
           <Route path="/l/:listId/:view" element={<ListPage me={me.data} />} />
           <Route path="*" element={<Home />} />
         </Route>

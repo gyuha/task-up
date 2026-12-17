@@ -13,8 +13,9 @@ export const fieldColumn = (id: number): Column => `field:${id}`;
 export const columnLabel = (column: Column, fields: CustomField[]) =>
   column in COLUMNS ? COLUMNS[column as keyof typeof COLUMNS] : fields.find((f) => fieldColumn(f.id) === column)?.name ?? ''; 
 
-type Settings = { groupBy: GroupBy; sortBy: SortBy; columns: Column[] };
-const DEFAULTS: Settings = { groupBy: 'status', sortBy: 'manual', columns: ['assignee', 'dueDate', 'priority'] };
+/** collapsed는 Board에서 접어 둔 상태의 id */
+type Settings = { groupBy: GroupBy; sortBy: SortBy; columns: Column[]; collapsed: number[] };
+const DEFAULTS: Settings = { groupBy: 'status', sortBy: 'manual', columns: ['assignee', 'dueDate', 'priority'], collapsed: [] };
 
 /** 리스트별 보기 설정. 이 브라우저에만 저장한다. */
 export function useViewSettings(listId: number) {

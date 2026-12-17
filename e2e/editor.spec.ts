@@ -31,7 +31,7 @@ test('/ 메뉴가 구역별 블록을 보여 주고, 검색으로 좁히며, Esc
   await page.keyboard.press('Backspace');
   await page.keyboard.press('Backspace');
   await page.keyboard.type('/head');
-  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight'); // 2열 배치에서 Heading 1의 오른쪽은 Heading 2다.
   await page.keyboard.press('Enter');
   await page.keyboard.type('둘째 제목');
   await expect(editorOf(page).locator('h2')).toHaveText('둘째 제목');
@@ -507,4 +507,34 @@ test('주소에는 5자리 영문자·숫자 코드를 쓰고, 그 주소로 다
   await page.goto('/l/zzzzz/list');
   await expect(page).toHaveURL(new RegExp('/l/[a-z0-9]{5}/list$')); // 없는 리스트는 첫 리스트로 보낸다.
   void created;
+});
+
+test('/ 메뉴는 상하좌우 방향키로 2열 배치를 따라 움직인다', async ({ page }) => {
+  await openList(page, 'list', [{ title: '방향키' }]);
+  await page.getByText('방향키').click();
+  await editorOf(page).click();
+  await page.keyboard.type('/');
+  const on = menu(page).locator('[aria-selected="true"]');
+  await expect(on).toHaveText(/Checklist/);
+  await page.keyboard.press('ArrowRight');
+  await expect(on).toHaveText(/Columns/);
+  await page.keyboard.press('ArrowDown');
+  await expect(on).toHaveText(/Toggle list/);
+  await page.keyboard.press('ArrowLeft');
+  await expect(on).toHaveText(/Banners/);
+  await page.keyboard.press('ArrowUp');
+  await expect(on).toHaveText(/Checklist/);
+  await page.keyboard.press('ArrowUp'); // 맨 위에서 위로 가면 맨 아래 줄로 돌아간다.
+  await expect(on).toHaveText(/Divider|Code block/);
+  await page.keyboard.press('ArrowDown');
+  await expect(on).toHaveText(/Checklist/);
+  // 하위 목록: Columns → ↓로 내려가고 ←로 돌아온다.
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  const sub = page.getByRole('listbox', { name: 'Columns' });
+  await expect(sub.locator('[aria-selected="true"]')).toHaveText(/2 Columns/);
+  await page.keyboard.press('ArrowDown');
+  await expect(sub.locator('[aria-selected="true"]')).toHaveText(/3 Columns/);
+  await page.keyboard.press('ArrowLeft');
+  await expect(menu(page)).toBeVisible();
 });

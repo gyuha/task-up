@@ -1,15 +1,13 @@
-import { ArrowLeft, Layers, LogOut, Settings, SlidersHorizontal, Users } from 'lucide-react';
+import { Layers, LogOut, Settings, SlidersHorizontal, Users } from 'lucide-react';
 import { NavLink, Navigate, useParams } from 'react-router-dom';
 import { useAdminUsers, useSend, type Account } from '../api';
-import { useConnection } from '../live';
 import { General } from './General';
 import { People } from './People';
 import { Preferences } from './Preferences';
 import { Spaces } from './Spaces';
 
-export function SettingsPage({ me }: { me: Account }) {
-  useConnection();
-  const { page } = useParams();
+/** 사이드바 자리에 나오는 설정 메뉴 */
+export function SettingsNav({ me }: { me: Account }) {
   const send = useSend();
   const admin = me.role === 'admin';
   const waiting = (useAdminUsers(admin).data ?? []).filter((u) => u.status === 'pending').length;
@@ -19,12 +17,8 @@ export function SettingsPage({ me }: { me: Account }) {
       {icon}<span className="grow">{label}</span>{badge > 0 && <span className="badge" aria-label={`${badge} waiting`}>{badge}</span>}
     </NavLink>
   );
-  const content = { general: <General me={me} />, people: <People me={me} />, spaces: <Spaces />, preferences: <Preferences me={me} /> }[page ?? ''];
-  if (!content) return <Navigate to="/settings/general" replace />;
   return (
-    <div className="settings">
-      <nav className="settings-nav" aria-label="Settings">
-        <NavLink to="/" className="settings-back"><ArrowLeft size={15} /> Back to app</NavLink>
+    <nav className="sidebar settings-nav" aria-label="Settings">
         <h1>All settings</h1>
         <div className="sidebar-section">Admin</div>
         {link('general', <Settings size={15} />, 'General')}
@@ -33,8 +27,13 @@ export function SettingsPage({ me }: { me: Account }) {
         <div className="sidebar-section">My Settings</div>
         {link('preferences', <SlidersHorizontal size={15} />, 'Preferences')}
         <button className="settings-link" onClick={logout}><LogOut size={15} /> Log out</button>
-      </nav>
-      <main className="settings-body">{content}</main>
-    </div>
+    </nav>
   );
+}
+
+export function SettingsPage({ me }: { me: Account }) {
+  const { page } = useParams();
+  const content = { general: <General me={me} />, people: <People me={me} />, spaces: <Spaces />, preferences: <Preferences me={me} /> }[page ?? ''];
+  if (!content) return <Navigate to="/settings/general" replace />;
+  return <div className="settings-body">{content}</div>;
 }

@@ -68,3 +68,72 @@ test('Timeline 백로그에서 끌어 일정을 잡는다', async ({ page }) => 
   const tops = await page.locator('.bar').evaluateAll((bars) => bars.map((b) => (b as HTMLElement).style.top));
   expect(new Set(tops).size).toBe(2);
 });
+
+test('Board: 빈 곳을 끌면 보드가 옆으로 움직인다', async ({ page }) => {
+  await openList(page, 'board', [{ title: '카드' }]);
+  const board = page.locator('.board');
+  expect(await board.evaluate((el) => el.scrollLeft)).toBe(0);
+  const box = (await board.boundingBox())!;
+  const y = box.y + box.height - 40;
+  await page.mouse.move(box.x + 600, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 300, y, { steps: 5 });
+  await page.mouse.up();
+  expect(await board.evaluate((el) => el.scrollLeft)).toBeGreaterThan(200);
+  // 카드는 여전히 끌어 옮길 수 있다.
+  await page.locator('[data-task="카드"]').dragTo(page.getByRole('region', { name: '진행중' }).locator('.cards'));
+  await expect(page.getByRole('region', { name: '진행중' }).locator('.card')).toHaveText(/카드/);
+});
+
+test('Board: 그룹 메뉴로 접고, 이름을 바꾸고, 모두 선택하고, 보관한다', async ({ page }) => {
+  const { space, listId } = await openList(page, 'board', [{ title: '가', status: '할일' }, { title: '나', status: '할일' }, { title: '다', status: '진행중' }]);
+  const column = (name: string) => page.getByRole('region', { name, exact: true });
+  const menu = async (name: string, item: string) => {
+    await page.getByRole('button', { name: `Group options: ${name}` }).click();
+    await page.getByRole('dialog').getByRole('button', { name: item }).click();
+  };
+
+  await page.getByRole('button', { name: 'Collapse 할일' }).click();
+  await expect(column('할일').locator('.card[data-id]')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Expand 할일' })).toContainText('2');
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Expand 할일' })).toBeVisible();
+  await page.getByRole('button', { name: 'Expand 할일' }).click();
+  await menu('할일', 'Collapse group');
+  await page.getByRole('button', { name: 'Expand 할일' }).click();
+  await expect(column('할일').locator('.card[data-id]')).toHaveCount(2);
+
+  await column('할일').getByRole('button', { name: 'Add task to 할일' }).click();
+  await page.getByPlaceholder(/task name/i).fill('새 카드');
+  await page.keyboard.press('Enter');
+  await expect(column('할일').locator('.card[data-id]')).toHaveCount(3);
+
+  await menu('할일', 'Select all');
+  await expect(page.getByRole('toolbar', { name: 'Bulk actions' })).toContainText('3 selected');
+  await page.getByRole('button', { name: 'Group options: 할일' }).click();
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Select all', exact: true })).toHaveCount(0);
+  await page.getByRole('dialog').getByRole('button', { name: 'Deselect all' }).click();
+  await expect(page.getByRole('toolbar', { name: 'Bulk actions' })).toHaveCount(0);
+  await page.getByRole('checkbox', { name: 'Select 가' }).check();
+  await page.getByRole('button', { name: 'Group options: 할일' }).click();
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Select all', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Clear selection' }).click();
+  await expect(page.getByRole('toolbar', { name: 'Bulk actions' })).toHaveCount(0);
+
+  await menu('할일', 'Archive all in this group');
+  await expect(column('할일').locator('.card[data-id]')).toHaveCount(0);
+  const tasks = await (await page.request.get(`/api/lists/${listId}/tasks`)).json();
+  expect(tasks.filter((t: any) => t.archived).map((t: any) => t.title).sort()).toEqual(['가', '나', '새 카드']);
+  expect(tasks.find((t: any) => t.title === '다').archived).toBe(false);
+
+  await menu('진행중', 'Rename');
+  await page.getByRole('dialog', { name: 'Rename status' }).getByLabel('Name').fill('작업중');
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  await expect(column('작업중').locator('.card[data-id]')).toHaveText(/다/);
+  const renamed = (await (await page.request.get('/api/spaces')).json()).find((s: any) => s.id === space.id);
+  expect(renamed.statuses.map((s: any) => s.name)).toContain('작업중');
+
+  await menu('작업중', 'Edit statuses');
+  await expect(page.getByRole('dialog', { name: `Statuses in ${space.name}` })).toBeVisible();
+});
