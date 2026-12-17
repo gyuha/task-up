@@ -375,3 +375,42 @@ describe('첨부', () => {
     await alice.delete(`/api/tasks/${task.id}`).expect(204);
   });
 });
+
+describe('주소용 코드', () => {
+  it('리스트와 태스크는 5자리 영문자·숫자 코드를 갖고, 코드로도 태스크를 연다', async () => {
+    const task = await newTask({ title: 'coded' });
+    const sub = await newTask({ title: 'coded-sub', parentId: task.id });
+    expect(task.code).toMatch(/^(?=.*[a-z])[a-z0-9]{5}$/);
+    expect(sub.code).toMatch(/^(?=.*[a-z])[a-z0-9]{5}$/);
+    expect(sub.code).not.toBe(task.code);
+    const spaces = (await alice.get('/api/spaces').expect(200)).body;
+    const list = spaces.flatMap((s: any) => s.lists).find((l: any) => l.id === listId);
+    expect(list.code).toMatch(/^(?=.*[a-z])[a-z0-9]{5}$/);
+    const byCode = (await alice.get(`/api/tasks/${task.code}`).expect(200)).body;
+    expect(byCode).toMatchObject({ id: task.id, code: task.code, title: 'coded' });
+    expect((await alice.get(`/api/tasks/${task.id}`).expect(200)).body.code).toBe(task.code);
+    await alice.get('/api/tasks/zzzzz').expect(404);
+    await alice.get('/api/tasks/abc').expect(404);
+    const listed = (await alice.get(`/api/lists/${listId}/tasks`)).body.find((t: any) => t.id === task.id);
+    expect(listed.code).toBe(task.code);
+    await alice.delete(`/api/tasks/${task.id}`).expect(204);
+  });
+});
+
+describe('코드 이전', () => {
+  it('코드가 없던 기존 리스트와 태스크에 시작할 때 코드를 채운다', async () => {
+    const { DataSource } = await import('typeorm');
+    const { CodeBackfill } = await import('../src/app.js');
+    const task = await newTask({ title: 'legacy' });
+    const db = app.get(DataSource);
+    await db.query('UPDATE task SET code = NULL');
+    await db.query('UPDATE task_list SET code = NULL');
+    await app.get(CodeBackfill).onApplicationBootstrap();
+    const nulls = await db.query('SELECT (SELECT COUNT(*) FROM task WHERE code IS NULL) AS t, (SELECT COUNT(*) FROM task_list WHERE code IS NULL) AS l');
+    expect(nulls[0]).toEqual({ t: 0, l: 0 });
+    const filled = (await alice.get(`/api/tasks/${task.id}`).expect(200)).body;
+    expect(filled.code).toMatch(/^(?=.*[a-z])[a-z0-9]{5}$/);
+    const codes = await db.query('SELECT code FROM task UNION ALL SELECT code FROM task_list');
+    expect(new Set(codes.map((c: any) => c.code)).size).toBe(codes.length);
+  });
+});

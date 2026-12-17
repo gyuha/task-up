@@ -2,9 +2,10 @@ import { matchesText } from './hangul';
 import {
   Archive, ArrowUpDown, CircleDashed, Settings2, CalendarDays, ChartGantt, CircleCheck, Layers, List, ListChecks, ListFilter, Plus, SquareChartGantt, SquareKanban, Table2, X,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Navigate, NavLink, useParams, useSearchParams } from 'react-router-dom';
-import { ApiError, useSend, useSpaces, useTaskMutations, useTasks, useUsers, type User } from './api';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { api, ApiError, type TaskDetail, useSend, useSpaces, useTaskMutations, useTasks, useUsers, type User } from './api';
 import { ListCtx } from './context';
 import { CreateTaskDialog } from './CreateTask';
 import { ConflictDialog } from './ConflictDialog';
@@ -33,9 +34,14 @@ const VIEWS = {
   timeline: { label: 'Timeline', icon: SquareChartGantt, color: '#f76b15', component: TimelineView },
 };
 
+/** 주소의 리스트는 5자리 코드다(예전 숫자 id 주소도 열린다). */
 export function ListPage({ me }: { me: User }) {
-  const { listId } = useParams();
-  return <ListContent key={listId} me={me} listId={Number(listId)} />;
+  const { listId: key } = useParams();
+  const spaces = useSpaces();
+  if (!spaces.data) return null;
+  const list = spaces.data.flatMap((s) => s.lists).find((l) => l.code === key || String(l.id) === key);
+  if (!list) return <Navigate to="/" replace />;
+  return <ListContent key={list.id} me={me} listId={list.id} />;
 }
 
 function ListContent({ me, listId }: { me: User; listId: number }) {
@@ -44,6 +50,15 @@ function ListContent({ me, listId }: { me: User; listId: number }) {
   const spaces = useSpaces();
   const users = useUsers();
   const tasks = useTasks(listId);
+  const client = useQueryClient();
+  const taskParam = params.get('task');
+  const opened = useRef<{ param: string | null; id: number | null }>({ param: null, id: null });
+  // 이 리스트에 없는 태스크의 코드(다른 리스트에서 연 주소)만 서버에 묻는다.
+  const byCode = useQuery({
+    queryKey: ['task-by-code', taskParam],
+    queryFn: () => api<TaskDetail>('GET', `tasks/${taskParam}`),
+    enabled: Boolean(taskParam) && !/^\d+$/.test(taskParam!) && opened.current.param !== taskParam && !tasks.data?.some((t) => t.code === taskParam),
+  });
   const send = useSend();
   const { update, move, conflict, clearConflict } = useTaskMutations(listId);
   const [filters, setFilters] = useState(NO_FILTERS);
@@ -73,12 +88,21 @@ function ListContent({ me, listId }: { me: User; listId: number }) {
     && matchesText(t.title, query)
     && matches(t, filters));
 
-  const setTask = (id: number | null) =>
-    setParams((p) => { id === null ? p.delete('task') : p.set('task', String(id)); return p; });
+  /** 주소에는 태스크의 5자리 코드를 쓴다. 이 리스트에 없는 태스크(멘션·종속 등)는 코드를 서버에서 읽어 온다. */
+  const setTask = (id: number | null) => {
+    const put = (code: string | null) => setParams((p) => { code === null ? p.delete('task') : p.set('task', code); return p; });
+    if (id === null) return put(null);
+    const known = tasks.data.find((t) => t.id === id)?.code ?? client.getQueryData<TaskDetail>(['task', id])?.code;
+    if (known) return put(known);
+    void api<TaskDetail>('GET', `tasks/${id}`).then((t) => put(t.code), () => {});
+  };
   const filterCount = filters.rules.filter(isActive).length;
   const isMine = (r: (typeof filters.rules)[number]) => r.field === 'assignee' && r.op === 'is' && r.values.length === 1 && r.values[0] === me.id;
   const onlyMe = filters.rules.some(isMine);
-  const openId = Number(params.get('task')) || null;
+  // 한 번 찾은 id는 주소가 그대로인 동안 붙들어, 태스크가 지워져도 "없어졌다" 안내가 남게 한다.
+  const found = taskParam ? (/^\d+$/.test(taskParam) ? Number(taskParam) : tasks.data.find((t) => t.code === taskParam)?.id ?? byCode.data?.id ?? null) : null;
+  if (found !== null) opened.current = { param: taskParam, id: found };
+  const openId = opened.current.param === taskParam ? opened.current.id : null;
   const View = active.component;
 
   return (
@@ -97,7 +121,7 @@ function ListContent({ me, listId }: { me: User; listId: number }) {
       </div>
       <nav className="tabs" aria-label="Views">
         {Object.entries(VIEWS).map(([key, { label, icon: Icon, color }]) => (
-          <NavLink key={key} to={{ pathname: `/l/${listId}/${key}`, search: query && `?q=${encodeURIComponent(query)}` }} className={key === view ? 'tab on' : 'tab'}>
+          <NavLink key={key} to={{ pathname: `/l/${list.code}/${key}`, search: query && `?q=${encodeURIComponent(query)}` }} className={key === view ? 'tab on' : 'tab'}>
             <span className="tab-icon" style={{ background: color }}><Icon size={10} strokeWidth={3} /></span>{label}
           </NavLink>
         ))}

@@ -1,5 +1,5 @@
 import {
-  Column, CreateDateColumn, Entity, JoinTable, ManyToMany, ManyToOne, OneToMany,
+  Column, CreateDateColumn, Entity, EntitySubscriberInterface, EventSubscriber, type InsertEvent, JoinTable, ManyToMany, ManyToOne, OneToMany,
   PrimaryColumn, PrimaryGeneratedColumn, UpdateDateColumn, type Relation,
 } from 'typeorm';
 
@@ -7,6 +7,15 @@ export type StatusType = 'open' | 'active' | 'done' | 'closed';
 export const FIELD_TYPES = ['text', 'number', 'dropdown', 'checkbox', 'date', 'url'] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
 export type FieldOption = { id: number; name: string; color: string };
+
+const CODE_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789';
+/** 주소에 쓰는 5자리 영문자·숫자 코드. 숫자 id와 섞이지 않게 영문자를 하나 이상 넣는다. */
+export function newCode() {
+  for (;;) {
+    const code = Array.from({ length: 5 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
+    if (/[a-z]/.test(code)) return code;
+  }
+}
 
 @Entity()
 export class User {
@@ -53,6 +62,8 @@ export class TaskList {
   @Column() spaceId: number;
   @ManyToOne(() => Space, (s) => s.lists, { onDelete: 'CASCADE' }) space: Relation<Space>;
   @Column() name: string;
+  /** 주소(URL)에 쓰는 코드. 만들 때 CodeSubscriber가 채운다. */
+  @Column('varchar', { length: 5, nullable: true, unique: true }) code: string | null;
 }
 
 @Entity()
@@ -90,6 +101,7 @@ export class FieldValue {
 @Entity()
 export class Task {
   @PrimaryGeneratedColumn() id: number;
+  @Column('varchar', { length: 5, nullable: true, unique: true }) code: string | null;
   @Column() listId: number;
   @ManyToOne(() => TaskList, { onDelete: 'CASCADE' }) list: Relation<TaskList>;
   @Column('integer', { nullable: true }) parentId: number | null;
@@ -173,6 +185,18 @@ export class Attachment {
   /** 업로드 디렉터리 안의 파일명 */
   @Column({ select: false }) file: string;
   @CreateDateColumn() createdAt: Date;
+}
+
+/** 리스트와 태스크를 만들 때, 아직 없는 5자리 코드를 붙인다. */
+@EventSubscriber()
+export class CodeSubscriber implements EntitySubscriberInterface {
+  async beforeInsert(event: InsertEvent<{ code?: string | null }>) {
+    const target = event.metadata.target;
+    if (target !== Task && target !== TaskList) return;
+    const entity = event.entity;
+    if (!entity || entity.code) return;
+    do { entity.code = newCode(); } while (await event.manager.exists(target as typeof Task, { where: { code: entity.code } }));
+  }
 }
 
 export const entities = [

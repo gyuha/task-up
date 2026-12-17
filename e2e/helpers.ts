@@ -18,7 +18,7 @@ export async function openList(page: Page, view: string, tasks: Seed[] = []) {
   for (const { status = '할일', ...task } of tasks) {
     created.push(await post(`lists/${listId}/tasks`, { ...task, statusId: space.statuses.find((s: any) => s.name === status).id }));
   }
-  await page.goto(`/l/${listId}/${view}`);
+  await page.goto(`/l/${space.lists[0].code}/${view}`);
   await expect(page.getByRole('navigation', { name: 'Views' })).toBeVisible();
   const saved = async (title: string) => (await (await page.request.get(`/api/lists/${listId}/tasks`)).json()).find((t: any) => t.title === title);
   return { me, space, listId, created, saved, post };

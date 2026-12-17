@@ -5,7 +5,7 @@ import { showToast } from './toast';
 export type User = { id: number; email: string; name: string; color: string };
 export type Status = { id: number; name: string; color: string; type: 'open' | 'active' | 'done' | 'closed'; position: number };
 export type Tag = { id: number; name: string; color: string };
-export type TaskList = { id: number; spaceId: number; name: string; taskCount: number };
+export type TaskList = { id: number; code: string; spaceId: number; name: string; taskCount: number };
 export type FieldType = 'text' | 'number' | 'dropdown' | 'checkbox' | 'date' | 'url';
 export type FieldOption = { id: number; name: string; color: string };
 /** 텍스트·URL·날짜는 문자열, 숫자, 체크박스는 불리언, 드롭다운은 선택지 id */
@@ -29,6 +29,8 @@ export type Base = Partial<Pick<Patch, 'title' | 'description' | 'assigneeIds' |
 export type Conflict = { id: number; field: 'title' | 'description'; mine: string; theirs: string };
 export type Task = TaskFields & {
   id: number;
+  /** 주소에 쓰는 5자리 코드 */
+  code: string;
   listId: number;
   parentId: number | null;
   position: number;

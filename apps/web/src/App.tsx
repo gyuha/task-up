@@ -28,5 +28,5 @@ function Home() {
   if (!spaces.data) return null;
   const list = spaces.data.flatMap((s) => s.lists)[0];
   if (!list) return <p className="page-message">No lists yet. Create a Space or List from the sidebar.</p>;
-  return <Navigate to={`/l/${list.id}/list`} replace />;
+  return <Navigate to={`/l/${list.code}/list`} replace />;
 }

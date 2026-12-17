@@ -185,6 +185,13 @@ export class TasksService {
     return task;
   }
 
+  async idOf(key: string) {
+    if (/^\d+$/.test(key)) return Number(key);
+    const found = /^[a-z0-9]{5}$/.test(key) ? await this.tasks.findOne({ where: { code: key }, select: { id: true } }) : null;
+    if (!found) throw new NotFoundException();
+    return found.id;
+  }
+
   async findOne(id: number) {
     const task = await this.load(id);
     const where = { taskId: id };
@@ -536,8 +543,9 @@ export class TasksController {
   @Get('tasks')
   search(@Query('q') q?: string) { return this.service.search(String(q ?? '')); }
 
+  /** 숫자 id나 5자리 코드 어느 쪽으로도 찾는다. */
   @Get('tasks/:id')
-  findOne(@Param('id', ParseIntPipe) id: number) { return this.service.findOne(id); }
+  async findOne(@Param('id') key: string) { return this.service.findOne(await this.service.idOf(key)); }
 
   @Patch('tasks/:id')
   update(@Param('id', ParseIntPipe) id: number, @Body() dto: PatchTaskDto, @CurrentUser() user: User) {

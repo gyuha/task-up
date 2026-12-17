@@ -131,7 +131,7 @@ function Row({ task, drop, ...selection }: { task: Task; drop?: object } & Selec
           )}
           <StatusField value={task} onChange={change}><StatusIcon status={statusOf(task.statusId)} statuses={space.statuses} /></StatusField>
           <BlockedIcon task={task} />
-          <a className="title" href={`?task=${task.id}`} onClick={(e) => e.preventDefault()}>{task.title}</a>
+          <a className="title" href={`?task=${task.code}`} onClick={(e) => e.preventDefault()}>{task.title}</a>
           {task.hasDescription && <AlignLeft size={14} className="muted" />}
           {task.attachmentCount > 0 && <Paperclip size={13} className="muted" />}
           {!view.columns.includes('tags') && space.tags.filter((t) => task.tagIds.includes(t.id)).map((t) => <TagChip key={t.id} tag={t} />)}

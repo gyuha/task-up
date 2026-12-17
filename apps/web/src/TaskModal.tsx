@@ -5,7 +5,7 @@ import { useEffect, useState, type FormEvent, type KeyboardEvent, type ReactNode
 import { useIsMutating } from '@tanstack/react-query';
 import { createPortal } from 'react-dom';
 import { Navigate, useParams } from 'react-router-dom';
-import { ApiError, useSend, useTask, type Base, type Patch, type TaskDetail } from './api';
+import { ApiError, useSend, useSpaces, useTask, type Base, type Patch, type TaskDetail } from './api';
 import { useList } from './context';
 import { Dependencies } from './Dependencies';
 import { FIELD_TYPES, FieldInput } from './FieldInput';
@@ -29,6 +29,7 @@ export function TaskModal({ id, close, hold }: { id: number; close: () => void; 
   usePlace('taskId', id);
   const { space, list, tasks, openTask, update } = useList();
   const send = useSend();
+  const lists = (useSpaces().data ?? []).flatMap((s) => s.lists);
   useEscape(close);
   const { view } = useParams();
   const busy = useIsMutating() > 0;
@@ -38,7 +39,8 @@ export function TaskModal({ id, close, hold }: { id: number; close: () => void; 
     if (confirm(`Delete “${task!.title}”? This cannot be undone.`)) send.mutate(['DELETE', `tasks/${id}`], { onSuccess: close });
   };
   // 다른 리스트의 태스크를 열었거나 보는 중에 옮겨졌으면 그 리스트로 따라간다. 쓰던 글이나 저장이 남았으면 끝난 뒤에 간다.
-  if (task && task.listId !== list.id && !editing && !busy && !hold) return <Navigate to={`/l/${task.listId}/${view}?task=${id}`} replace />;
+  const home = lists.find((l) => l.id === task?.listId);
+  if (task && home && task.listId !== list.id && !editing && !busy && !hold) return <Navigate to={`/l/${home.code}/${view}?task=${task.code}`} replace />;
   return createPortal(
     <div className="overlay" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div className="task-modal" role="dialog" aria-label={task?.title ?? 'Task'}>

@@ -17,11 +17,12 @@ test('다른 리스트의 태스크까지 종속으로 잇고, 끝나면 막힘�
   await expect(page.locator('.row').getByRole('img', { name: 'Blocked' })).toHaveCount(1);
 
   await region(page, 'Waiting on').getByText(`점검 ${run}`).click();
-  await expect(page).toHaveURL(new RegExp(`/l/${second.id}/list\\?task=`));
+  await expect(page).toHaveURL(new RegExp(`/l/${second.code}/list\\?task=[a-z0-9]{5}$`));
   await expect(modal(page, `점검 ${run}`)).toBeVisible();
   await expect(region(page, 'Blocking')).toContainText('배포');
   // 반대 방향으로 이으면 순환이므로 거부하고 이유를 알린다.
-  const dep = await page.request.post(`/api/tasks/${new URL(page.url()).searchParams.get('task')}/dependencies`, { data: { dependsOnId: (await (await page.request.get(`/api/lists/${listId}/tasks`)).json())[0].id } });
+  const openedId = (await (await page.request.get(`/api/tasks/${new URL(page.url()).searchParams.get('task')}`)).json()).id;
+  const dep = await page.request.post(`/api/tasks/${openedId}/dependencies`, { data: { dependsOnId: (await (await page.request.get(`/api/lists/${listId}/tasks`)).json())[0].id } });
   expect(dep.status()).toBe(400);
   await modal(page, `점검 ${run}`).getByRole('button', { name: 'Change status' }).click();
   await page.getByRole('button', { name: '완료', exact: true }).click();

@@ -23,7 +23,7 @@ export function Shell({ me }: { me: User }) {
   const newList = (space: Space) => setNaming({
     title: 'New List',
     submit: (name) => send.mutate(['POST', `spaces/${space.id}/lists`, { name }], {
-      onSuccess: (list: TaskList) => navigate(`/l/${list.id}/list`),
+      onSuccess: (list: TaskList) => navigate(`/l/${list.code}/list`),
     }),
   });
   const rename = (kind: 'Space' | 'List', path: string, initial: string) =>
@@ -73,7 +73,7 @@ export function Shell({ me }: { me: User }) {
               <div className="side-lists">
                 {space.lists.map((list) => (
                   <div key={list.id} className="side-list">
-                    <NavLink to={`/l/${list.id}/${view}`} className={Number(listId) === list.id ? 'on' : ''}>
+                    <NavLink to={`/l/${list.code}/${view}`} className={listId === list.code || listId === String(list.id) ? 'on' : ''}>
                       <ListChecks size={15} /><span className="ellipsis grow">{list.name}</span>
                       <span className="count">{list.taskCount}</span>
                     </NavLink>
