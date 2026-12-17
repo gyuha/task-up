@@ -1,7 +1,7 @@
-import { CircleDashed, Ellipsis, House, ListChecks, LogOut, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { CircleDashed, Ellipsis, ListChecks, LogOut, Pencil, Plus, Search, Settings, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { useSend, useSpaces, type Space, type TaskList, type User } from './api';
+import { useSend, useSpaces, useWorkspace, type Space, type TaskList, type User } from './api';
 import { Menu, MenuItem } from './fields';
 import { useConnection, useLive } from './live';
 import { StatusEditor } from './StatusEditor';
@@ -13,6 +13,7 @@ export function Shell({ me }: { me: User }) {
   useConnection();
   const { online } = useLive();
   const spaces = useSpaces();
+  const workspace = useWorkspace();
   const send = useSend();
   const navigate = useNavigate();
   const { view = 'list', listId } = useParams();
@@ -37,7 +38,7 @@ export function Shell({ me }: { me: User }) {
   return (
     <div className="app">
       <header className="topbar">
-        <Link to="/" className="workspace"><span className="logo">✓</span> Task Up</Link>
+        <Link to="/" className="workspace"><span className="logo">✓</span> {workspace.data?.name ?? 'Task Up'}</Link>
         {listId && <SearchBox />}
         {!online && <span className="offline" role="status">Offline. Reconnecting…</span>}
         <Popover label="Account" button={<Avatar user={me} size={24} />} width={220}>
@@ -49,7 +50,6 @@ export function Shell({ me }: { me: User }) {
           )}
         </Popover>
       </header>
-      <nav className="rail" aria-label="Main"><Link to="/" className="rail-item"><span><House size={18} /></span>Home</Link></nav>
       <div className="frame">
         <aside className="sidebar">
           <div className="sidebar-head">
@@ -88,6 +88,7 @@ export function Shell({ me }: { me: User }) {
             </div>
           ))}
           <button className="side-row muted" onClick={newSpace}><Plus size={16} /> New Space</button>
+          <Link to="/settings/general" className="side-row side-settings"><Settings size={16} /> Settings</Link>
         </aside>
         <main className="main"><Outlet /></main>
       </div>
@@ -114,6 +115,13 @@ function RowMenu({ label, rename, remove, statuses }: { label: string; rename: (
 function SearchBox() {
   const [params, setParams] = useSearchParams();
   const input = useRef<HTMLInputElement>(null);
+  // 한글 조합 중에 주소 갱신이 늦게 돌아와 입력값을 덮어쓰지 않도록, 입력값은 따로 들고 있다가 주소로 내보낸다.
+  const q = params.get('q') ?? '';
+  const [text, setText] = useState(q);
+  const sent = useRef(q);
+  useEffect(() => {
+    if (q !== sent.current) { sent.current = q; setText(q); }
+  }, [q]);
   useEffect(() => {
     const focus = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); input.current?.focus(); }
@@ -125,8 +133,13 @@ function SearchBox() {
     <label className="search">
       <Search size={15} />
       <input
-        ref={input} type="search" aria-label="Search tasks" placeholder="Search  ⌘K" value={params.get('q') ?? ''}
-        onChange={(e) => setParams((p) => { e.target.value ? p.set('q', e.target.value) : p.delete('q'); return p; }, { replace: true })}
+        ref={input} type="search" aria-label="Search tasks" placeholder="Search  ⌘K" value={text}
+        onChange={(e) => {
+          const value = e.target.value;
+          setText(value);
+          sent.current = value;
+          setParams((p) => { value ? p.set('q', value) : p.delete('q'); return p; }, { replace: true });
+        }}
       />
     </label>
   );

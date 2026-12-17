@@ -3,6 +3,7 @@ import { APP_GUARD, NestFactory } from '@nestjs/core';
 import { InjectDataSource, TypeOrmModule } from '@nestjs/typeorm';
 import { DataSource, IsNull } from 'typeorm';
 import cookieParser from 'cookie-parser';
+import { AdminController, AdminService } from './admin.js';
 import { AuthController, AuthGuard, AuthService } from './auth.js';
 import { dbFile } from './config.js';
 import { CodeSubscriber, entities, newCode, Task, TaskList } from './entities.js';
@@ -34,8 +35,8 @@ export class CodeBackfill implements OnApplicationBootstrap {
     TypeOrmModule.forRoot({ type: 'better-sqlite3', database: dbFile, entities, subscribers: [CodeSubscriber], synchronize: true }),
     TypeOrmModule.forFeature(entities),
   ],
-  controllers: [AuthController, SpacesController, TasksController],
-  providers: [Live, CodeBackfill, AuthService, SpacesService, TasksService, { provide: APP_GUARD, useClass: AuthGuard }],
+  controllers: [AdminController, AuthController, SpacesController, TasksController],
+  providers: [Live, CodeBackfill, AdminService, AuthService, SpacesService, TasksService, { provide: APP_GUARD, useClass: AuthGuard }],
 })
 export class AppModule {}
 

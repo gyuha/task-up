@@ -3,6 +3,11 @@ import { useState } from 'react';
 import { showToast } from './toast';
 
 export type User = { id: number; email: string; name: string; color: string };
+/** 내 계정과 관리자 화면에서 받는 사용자 정보 */
+export type Account = User & {
+  role: 'admin' | 'member'; status: 'pending' | 'active' | 'disabled'; createdAt: string; lastActiveAt: string | null;
+};
+export type Workspace = { name: string; requireApproval: boolean };
 export type Status = { id: number; name: string; color: string; type: 'open' | 'active' | 'done' | 'closed'; position: number };
 export type Tag = { id: number; name: string; color: string };
 export type TaskList = { id: number; code: string; spaceId: number; name: string; taskCount: number };
@@ -99,12 +104,14 @@ export const queryClient = new QueryClient({
 export const useMe = () =>
   useQuery({
     queryKey: ['me'],
-    queryFn: () => api<User>('GET', 'auth/me').catch((e) => {
+    queryFn: () => api<Account>('GET', 'auth/me').catch((e) => {
       if (e instanceof ApiError && e.status === 401) return null;
       throw e;
     }),
   });
 export const useUsers = () => useQuery({ queryKey: ['users'], queryFn: () => api<User[]>('GET', 'users') });
+export const useWorkspace = () => useQuery({ queryKey: ['workspace'], queryFn: () => api<Workspace>('GET', 'settings') });
+export const useAdminUsers = (enabled: boolean) => useQuery({ queryKey: ['admin-users'], queryFn: () => api<Account[]>('GET', 'admin/users'), enabled });
 export const useSpaces = () => useQuery({ queryKey: ['spaces'], queryFn: () => api<Space[]>('GET', 'spaces') });
 export const useTasks = (listId: number) =>
   useQuery({ queryKey: ['tasks', listId], queryFn: () => api<Task[]>('GET', `lists/${listId}/tasks`) });

@@ -3,6 +3,7 @@ import { useMe, useSpaces } from './api';
 import { LightboxHost } from './Lightbox';
 import { ListPage } from './ListPage';
 import { Login } from './Login';
+import { SettingsPage } from './settings/SettingsPage';
 import { Shell } from './Shell';
 
 export function App() {
@@ -13,6 +14,7 @@ export function App() {
   return (
     <>
       <Routes>
+        <Route path="/settings/:page" element={<SettingsPage me={me.data} />} />
         <Route element={<Shell me={me.data} />}>
           <Route path="/l/:listId/:view" element={<ListPage me={me.data} />} />
           <Route path="*" element={<Home />} />

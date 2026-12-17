@@ -38,6 +38,11 @@ class TagDto extends NameDto {
   @IsHexColor() color: string;
 }
 
+class UpdateTagDto {
+  @IsOptional() @trim @IsString() @IsNotEmpty() @MaxLength(100) name?: string;
+  @IsOptional() @IsHexColor() color?: string;
+}
+
 class StatusDto extends TagDto {
   @IsIn(['active', 'done']) type: StatusType;
 }
@@ -134,6 +139,20 @@ export class SpacesService {
     const tag = await this.tags.save({ spaceId, ...dto });
     this.live.changed();
     return tag;
+  }
+
+  async updateTag(id: number, dto: UpdateTagDto) {
+    const tag = await this.tags.findOneBy({ id });
+    if (!tag) throw new NotFoundException();
+    if (dto.name !== undefined && dto.name !== tag.name && (await this.tags.existsBy({ spaceId: tag.spaceId, name: dto.name }))) throw new BadRequestException('Tag already exists');
+    await this.tags.update(id, dto);
+    this.live.changed();
+  }
+
+  async removeTag(id: number) {
+    const { affected } = await this.tags.delete(id);
+    if (!affected) throw new NotFoundException();
+    this.live.changed();
   }
 
   private async statusNameFree(spaceId: number, name: string, exceptId?: number) {
@@ -284,6 +303,12 @@ export class SpacesController {
 
   @Post('spaces/:id/tags')
   createTag(@Param('id', ParseIntPipe) id: number, @Body() dto: TagDto) { return this.service.createTag(id, dto); }
+
+  @Patch('tags/:id') @HttpCode(204)
+  updateTag(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateTagDto) { return this.service.updateTag(id, dto); }
+
+  @Delete('tags/:id') @HttpCode(204)
+  removeTag(@Param('id', ParseIntPipe) id: number) { return this.service.removeTag(id); }
 
   @Post('spaces/:id/statuses')
   createStatus(@Param('id', ParseIntPipe) id: number, @Body() dto: StatusDto) { return this.service.createStatus(id, dto); }

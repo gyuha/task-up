@@ -8,6 +8,7 @@ const WEB = 'http://127.0.0.1:5311';
 
 export default defineConfig({
   testDir: 'e2e',
+  globalSetup: './e2e/global-setup.ts',
   workers: 1,
   forbidOnly: true,
   use: { baseURL: WEB, viewport: { width: 1440, height: 900 }, locale: 'en-US', trace: 'retain-on-failure' },

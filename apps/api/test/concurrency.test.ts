@@ -26,6 +26,9 @@ beforeAll(async () => {
   bob = request.agent(app.getHttpServer());
   await alice.post('/api/auth/register').send({ email: 'alice@test.dev', password: 'password1', name: 'Alice' }).expect(201);
   await bob.post('/api/auth/register').send({ email: 'bob@test.dev', password: 'password1', name: 'Bob' }).expect(201);
+  const pending = (await alice.get('/api/admin/users').expect(200)).body.find((u: any) => u.email === 'bob@test.dev');
+  await alice.post(`/api/admin/users/${pending.id}/approve`).expect(204);
+  await bob.post('/api/auth/login').send({ email: 'bob@test.dev', password: 'password1' }).expect(200);
   ids = (await alice.get('/api/users')).body.map((u: any) => u.id);
   space = (await alice.get('/api/spaces').expect(200)).body[0];
   listId = space.lists[0].id;

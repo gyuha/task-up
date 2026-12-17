@@ -1,16 +1,16 @@
 import {
-  Body, CanActivate, ConflictException, Controller, createParamDecorator, ExecutionContext, Get,
-  HttpCode, Injectable, Post, Req, Res, SetMetadata, UnauthorizedException,
+  BadRequestException, Body, CanActivate, ConflictException, Controller, createParamDecorator, ExecutionContext, ForbiddenException, Get,
+  HttpCode, Injectable, Patch, Post, Req, Res, SetMetadata, UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Transform } from 'class-transformer';
-import { IsEmail, IsNotEmpty, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsEmail, IsHexColor, IsNotEmpty, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import type { CookieOptions, Request, Response } from 'express';
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
-import { LessThan, Repository } from 'typeorm';
-import { Session, User } from './entities.js';
+import { In, LessThan, Repository } from 'typeorm';
+import { Session, Setting, User } from './entities.js';
 import { Live } from './live.js';
 import { SpacesService } from './spaces.js';
 import { trim } from './util.js';
@@ -45,6 +45,16 @@ class RegisterDto {
   @trim @IsString() @IsNotEmpty() @MaxLength(60) name: string;
 }
 
+class ProfileDto {
+  @IsOptional() @trim @IsString() @IsNotEmpty() @MaxLength(60) name?: string;
+  @IsOptional() @IsHexColor() color?: string;
+}
+
+class PasswordDto {
+  @IsString() @MaxLength(200) current: string;
+  @IsString() @MinLength(8) @MaxLength(200) next: string;
+}
+
 type AuthedRequest = Request & { user: User };
 
 export const Public = () => SetMetadata('public', true);
@@ -57,6 +67,7 @@ export class AuthService {
   constructor(
     @InjectRepository(User) private users: Repository<User>,
     @InjectRepository(Session) private sessions: Repository<Session>,
+    @InjectRepository(Setting) private settings: Repository<Setting>,
     private spaces: SpacesService,
     private live: Live,
   ) {
@@ -70,11 +81,15 @@ export class AuthService {
   async register(dto: RegisterDto) {
     if (await this.users.existsBy({ email: dto.email })) throw new ConflictException('Email already in use');
     const count = await this.users.count();
+    // 첫 가입자는 관리자. 이후에는 설정에 따라 승인을 기다리거나(기본) 바로 쓴다.
+    const approval = (await this.settings.findOneBy({ key: 'requireApproval' }))?.value !== 'false';
     const user = await this.users.save({
       email: dto.email,
       name: dto.name,
       color: COLORS[count % COLORS.length],
       passwordHash: await hashPassword(dto.password),
+      role: count === 0 ? 'admin' : 'member',
+      status: count === 0 || !approval ? 'active' : 'pending',
     });
     await this.spaces.ensureDefault();
     this.live.changed();
@@ -87,6 +102,9 @@ export class AuthService {
     if (!found || !(await verifyPassword(dto.password, found.passwordHash))) {
       throw new UnauthorizedException('Incorrect email or password');
     }
+    if (found.status === 'pending') throw new ForbiddenException('Your sign-up is waiting for admin approval');
+    if (found.status === 'disabled') throw new ForbiddenException('Your account has been disabled');
+    await this.users.update(found.id, { lastActiveAt: new Date() });
     return this.users.findOneByOrFail({ id: found.id });
   }
 
@@ -101,7 +119,10 @@ export class AuthService {
   async userFor(token: string | undefined) {
     if (!token) return null;
     const session = await this.sessions.findOne({ where: { tokenHash: sha256(token) }, relations: { user: true } });
-    return session && session.expiresAt > Date.now() ? session.user : null;
+    if (!session || session.expiresAt <= Date.now() || session.user.status !== 'active') return null;
+    const seen = session.user.lastActiveAt?.getTime() ?? 0;
+    if (Date.now() - seen > 60_000) await this.users.update(session.userId, { lastActiveAt: new Date() }); // 마지막 활동은 1분 단위로만 갱신한다.
+    return session.user;
   }
 
   async closeSession(token: string) {
@@ -109,8 +130,34 @@ export class AuthService {
     this.live.disconnect(sha256(token));
   }
 
+  /** 담당자 목록과 이름 표시에 쓴다. 승인 대기 중인 사람은 아직 구성원이 아니다. */
   members() {
-    return this.users.find({ order: { id: 'ASC' } });
+    return this.users.find({ where: { status: In(['active', 'disabled']) }, order: { id: 'ASC' } });
+  }
+
+  async updateProfile(id: number, dto: ProfileDto) {
+    if (Object.keys(dto).length) await this.users.update(id, dto);
+    this.live.changed();
+    return this.users.findOneByOrFail({ id });
+  }
+
+  async changePassword(id: number, dto: PasswordDto, keepToken: string) {
+    const found = await this.users.createQueryBuilder('u').addSelect('u.passwordHash').where('u.id = :id', { id }).getOneOrFail();
+    if (!(await verifyPassword(dto.current, found.passwordHash))) throw new BadRequestException('Current password is incorrect');
+    await this.users.update(id, { passwordHash: await hashPassword(dto.next) });
+    // 다른 기기의 로그인은 끊는다.
+    const rows = await this.sessions.find({ where: { userId: id } });
+    for (const { tokenHash } of rows) {
+      if (tokenHash === sha256(keepToken)) continue;
+      await this.sessions.delete({ tokenHash });
+      this.live.disconnect(tokenHash);
+    }
+  }
+
+  /** 계정을 막거나 지울 때 로그인 상태를 모두 끊는다. */
+  async endSessions(userId: number) {
+    for (const { tokenHash } of await this.sessions.find({ where: { userId } })) this.live.disconnect(tokenHash);
+    await this.sessions.delete({ userId });
   }
 }
 
@@ -142,7 +189,8 @@ export class AuthController {
 
   @Public() @Post('auth/register')
   async register(@Body() dto: RegisterDto, @Res({ passthrough: true }) res: Response) {
-    return this.signIn(res, await this.auth.register(dto));
+    const user = await this.auth.register(dto);
+    return user.status === 'pending' ? { pending: true } : this.signIn(res, user);
   }
 
   @Public() @Post('auth/login') @HttpCode(200)
@@ -159,6 +207,14 @@ export class AuthController {
   @Get('auth/me')
   me(@CurrentUser() user: User) {
     return user;
+  }
+
+  @Patch('auth/me')
+  updateMe(@CurrentUser() user: User, @Body() dto: ProfileDto) { return this.auth.updateProfile(user.id, dto); }
+
+  @Post('auth/password') @HttpCode(204)
+  async password(@CurrentUser() user: User, @Body() dto: PasswordDto, @Req() req: Request) {
+    await this.auth.changePassword(user.id, dto, req.cookies[COOKIE]);
   }
 
   @Get('users')

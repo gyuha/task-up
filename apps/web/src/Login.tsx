@@ -1,26 +1,43 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { api, type User } from './api';
+import { api, type Account } from './api';
+
+type Registered = Account | { pending: true };
 
 export function Login() {
   const client = useQueryClient();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [waiting, setWaiting] = useState(false);
   const registering = mode === 'register';
 
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setBusy(true);
     try {
-      const user = await api<User>('POST', `auth/${mode}`, Object.fromEntries(new FormData(e.currentTarget)));
+      const user = await api<Registered>('POST', `auth/${mode}`, Object.fromEntries(new FormData(e.currentTarget)));
+      if ('pending' in user) { setWaiting(true); return; }
       client.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' });
       client.setQueryData(['me'], user);
     } catch (err) {
       setError((err as Error).message);
+    } finally {
       setBusy(false);
     }
   };
+  if (waiting) {
+    return (
+      <main className="login">
+        <div className="login-card">
+          <span className="logo large">✓</span>
+          <h1>Sign-up received</h1>
+          <p role="status">Your account is waiting for admin approval. You can log in once an admin approves it.</p>
+          <button className="btn primary big" onClick={() => { setWaiting(false); setMode('login'); }}>Back to log in</button>
+        </div>
+      </main>
+    );
+  }
   return (
     <main className="login">
       <form className="login-card" onSubmit={submit}>

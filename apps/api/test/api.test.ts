@@ -25,6 +25,9 @@ beforeAll(async () => {
   bob = request.agent(app.getHttpServer());
   await alice.post('/api/auth/register').send({ email: 'Alice@test.dev', password: 'password1', name: 'Alice' }).expect(201);
   await bob.post('/api/auth/register').send({ email: 'bob@test.dev', password: 'password1', name: 'Bob' }).expect(201);
+  const pending = (await alice.get('/api/admin/users').expect(200)).body.find((u: any) => u.email === 'bob@test.dev');
+  await alice.post(`/api/admin/users/${pending.id}/approve`).expect(204);
+  await bob.post('/api/auth/login').send({ email: 'bob@test.dev', password: 'password1' }).expect(200);
   space = (await alice.get('/api/spaces').expect(200)).body[0];
   listId = space.lists[0].id;
 });
@@ -47,7 +50,7 @@ describe('인증', () => {
     const agent = request.agent(app.getHttpServer());
     await agent.post('/api/auth/login').send({ email: 'alice@test.dev', password: 'wrong' }).expect(401);
     const res = await agent.post('/api/auth/login').send({ email: 'ALICE@test.dev', password: 'password1' }).expect(200);
-    expect(Object.keys(res.body).sort()).toEqual(['color', 'email', 'id', 'name']);
+    expect(Object.keys(res.body).sort()).toEqual(['color', 'createdAt', 'email', 'id', 'lastActiveAt', 'name', 'role', 'status']);
     expect(Object.keys((await agent.get('/api/users')).body[0])).not.toContain('passwordHash');
     await agent.post('/api/auth/logout').expect(204);
     await agent.get('/api/auth/me').expect(401);
@@ -412,5 +415,115 @@ describe('코드 이전', () => {
     expect(filled.code).toMatch(/^(?=.*[a-z])[a-z0-9]{5}$/);
     const codes = await db.query('SELECT code FROM task UNION ALL SELECT code FROM task_list');
     expect(new Set(codes.map((c: any) => c.code)).size).toBe(codes.length);
+  });
+});
+
+describe('가입 승인과 관리', () => {
+  const guest = () => request.agent(app.getHttpServer());
+  const signup = (email: string) => guest().post('/api/auth/register').send({ email, password: 'password1', name: email.split('@')[0] });
+
+  it('첫 가입자는 관리자이고 이후 가입자는 승인 전까지 로그인하지 못한다', async () => {
+    expect((await alice.get('/api/auth/me')).body).toMatchObject({ role: 'admin', status: 'active' });
+    expect((await bob.get('/api/auth/me')).body).toMatchObject({ role: 'member', status: 'active' });
+    const res = await signup('wait@test.dev').expect(201);
+    expect(res.body).toEqual({ pending: true });
+    expect(res.headers['set-cookie']).toBeUndefined();
+    const login = await guest().post('/api/auth/login').send({ email: 'wait@test.dev', password: 'password1' }).expect(403);
+    expect(login.body.message).toMatch(/approval/);
+    await guest().post('/api/auth/login').send({ email: 'wait@test.dev', password: 'wrong-pass' }).expect(401);
+    expect((await alice.get('/api/users')).body.map((u: any) => u.email)).not.toContain('wait@test.dev');
+  });
+
+  it('관리자만 승인하고 승인 뒤에는 로그인할 수 있다', async () => {
+    const list = (await alice.get('/api/admin/users').expect(200)).body;
+    const wait = list.find((u: any) => u.email === 'wait@test.dev');
+    expect(wait.status).toBe('pending');
+    expect(Object.keys(wait)).not.toContain('passwordHash');
+    await bob.get('/api/admin/users').expect(403);
+    await bob.post(`/api/admin/users/${wait.id}/approve`).expect(403);
+    await alice.post(`/api/admin/users/${wait.id}/approve`).expect(204);
+    await alice.post(`/api/admin/users/${wait.id}/approve`).expect(400);
+    await guest().post('/api/auth/login').send({ email: 'wait@test.dev', password: 'password1' }).expect(200);
+    expect((await alice.get('/api/users')).body.map((u: any) => u.email)).toContain('wait@test.dev');
+  });
+
+  it('거절은 대기 중인 신청만 지운다', async () => {
+    await signup('nope@test.dev').expect(201);
+    const list = (await alice.get('/api/admin/users')).body;
+    const nope = list.find((u: any) => u.email === 'nope@test.dev');
+    await bob.delete(`/api/admin/users/${nope.id}`).expect(403);
+    await alice.delete(`/api/admin/users/${nope.id}`).expect(204);
+    expect((await alice.get('/api/admin/users')).body.map((u: any) => u.email)).not.toContain('nope@test.dev');
+    await alice.delete(`/api/admin/users/${list.find((u: any) => u.email === 'bob@test.dev').id}`).expect(400);
+  });
+
+  it('역할 변경, 비활성화(세션 종료), 다시 활성화, 자기 자신 보호', async () => {
+    const carol = guest();
+    await signup('carol@test.dev').expect(201);
+    const find = async (email: string) => (await alice.get('/api/admin/users')).body.find((u: any) => u.email === email);
+    const id = (await find('carol@test.dev')).id;
+    await alice.patch(`/api/admin/users/${id}`).send({ status: 'disabled' }).expect(400); // 승인 전
+    await alice.post(`/api/admin/users/${id}/approve`).expect(204);
+    await carol.post('/api/auth/login').send({ email: 'carol@test.dev', password: 'password1' }).expect(200);
+    await carol.get('/api/spaces').expect(200);
+
+    await alice.patch(`/api/admin/users/${id}`).send({ role: 'admin' }).expect(204);
+    await carol.get('/api/admin/users').expect(200);
+    await alice.patch(`/api/admin/users/${id}`).send({ role: 'member' }).expect(204);
+    await carol.get('/api/admin/users').expect(403);
+
+    await alice.patch(`/api/admin/users/${id}`).send({ status: 'disabled' }).expect(204);
+    await carol.get('/api/spaces').expect(401);
+    const blocked = await guest().post('/api/auth/login').send({ email: 'carol@test.dev', password: 'password1' }).expect(403);
+    expect(blocked.body.message).toMatch(/disabled/);
+    expect((await alice.get('/api/users')).body.find((u: any) => u.email === 'carol@test.dev').status).toBe('disabled');
+    await alice.patch(`/api/admin/users/${id}`).send({ status: 'active' }).expect(204);
+    await guest().post('/api/auth/login').send({ email: 'carol@test.dev', password: 'password1' }).expect(200);
+
+    const me = (await alice.get('/api/auth/me')).body.id;
+    await alice.patch(`/api/admin/users/${me}`).send({ role: 'member' }).expect(400);
+    await alice.patch(`/api/admin/users/${id}`).send({ role: 'owner' }).expect(400);
+  });
+
+  it('설정: 누구나 읽고 관리자만 바꾸며, 승인을 끄면 바로 가입된다', async () => {
+    expect((await bob.get('/api/settings').expect(200)).body).toEqual({ name: 'Task Up', requireApproval: true });
+    await bob.patch('/api/settings').send({ name: 'Hacked' }).expect(403);
+    await alice.patch('/api/settings').send({ name: '' }).expect(400);
+    expect((await alice.patch('/api/settings').send({ name: 'Acme', requireApproval: false }).expect(200)).body).toEqual({ name: 'Acme', requireApproval: false });
+    const open = await signup('open@test.dev').expect(201);
+    expect(open.body.status).toBe('active');
+    expect(open.headers['set-cookie']).toBeDefined();
+    await alice.patch('/api/settings').send({ name: 'Task Up', requireApproval: true }).expect(200);
+  });
+
+  it('프로필과 비밀번호를 바꾸면 다른 세션은 끊긴다', async () => {
+    await signup('dave@test.dev').expect(201);
+    const id = (await alice.get('/api/admin/users')).body.find((u: any) => u.email === 'dave@test.dev').id;
+    await alice.post(`/api/admin/users/${id}/approve`).expect(204);
+    const a = guest();
+    const b = guest();
+    for (const g of [a, b]) await g.post('/api/auth/login').send({ email: 'dave@test.dev', password: 'password1' }).expect(200);
+    expect((await a.patch('/api/auth/me').send({ name: 'David', color: '#e5484d' }).expect(200)).body).toMatchObject({ name: 'David', color: '#e5484d' });
+    await a.patch('/api/auth/me').send({ color: 'red' }).expect(400);
+    await a.post('/api/auth/password').send({ current: 'nope-nope', next: 'password2' }).expect(400);
+    await a.post('/api/auth/password').send({ current: 'password1', next: 'password2' }).expect(204);
+    await a.get('/api/auth/me').expect(200);
+    await b.get('/api/auth/me').expect(401);
+    await guest().post('/api/auth/login').send({ email: 'dave@test.dev', password: 'password1' }).expect(401);
+    await guest().post('/api/auth/login').send({ email: 'dave@test.dev', password: 'password2' }).expect(200);
+  });
+
+  it('태그 이름 변경과 삭제', async () => {
+    const sp = (await alice.post('/api/spaces').send({ name: 'Tags' }).expect(201)).body;
+    const t1 = (await alice.post(`/api/spaces/${sp.id}/tags`).send({ name: 'a', color: '#e5484d' }).expect(201)).body;
+    const t2 = (await alice.post(`/api/spaces/${sp.id}/tags`).send({ name: 'b', color: '#3e63dd' }).expect(201)).body;
+    await alice.patch(`/api/tags/${t1.id}`).send({ name: 'b' }).expect(400);
+    await alice.patch(`/api/tags/${t1.id}`).send({ name: 'alpha', color: '#40b8a0' }).expect(204);
+    await alice.patch('/api/tags/999999').send({ name: 'x' }).expect(404);
+    const read = async () => (await alice.get('/api/spaces')).body.find((s: any) => s.id === sp.id).tags;
+    expect(await read()).toMatchObject([{ name: 'alpha', color: '#40b8a0' }, { name: 'b' }]);
+    await alice.delete(`/api/tags/${t2.id}`).expect(204);
+    await alice.delete(`/api/tags/${t2.id}`).expect(404);
+    expect((await read()).map((t: any) => t.name)).toEqual(['alpha']);
   });
 });

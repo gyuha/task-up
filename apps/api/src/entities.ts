@@ -3,6 +3,8 @@ import {
   PrimaryColumn, PrimaryGeneratedColumn, UpdateDateColumn, type Relation,
 } from 'typeorm';
 
+export type UserRole = 'admin' | 'member';
+export type UserStatus = 'pending' | 'active' | 'disabled';
 export type StatusType = 'open' | 'active' | 'done' | 'closed';
 export const FIELD_TYPES = ['text', 'number', 'dropdown', 'checkbox', 'date', 'url'] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
@@ -24,6 +26,19 @@ export class User {
   @Column() name: string;
   @Column() color: string;
   @Column({ select: false }) passwordHash: string;
+  /** 관리자는 설정과 사용자 승인을 맡는다. */
+  @Column('varchar', { default: 'member' }) role: UserRole;
+  /** pending: 가입 신청만 한 상태(로그인 불가), disabled: 관리자가 막은 상태. */
+  @Column('varchar', { default: 'active' }) status: UserStatus;
+  @CreateDateColumn() createdAt: Date;
+  @Column('datetime', { nullable: true }) lastActiveAt: Date | null;
+}
+
+/** 워크스페이스 설정(이름, 가입 승인 여부 등)을 키-값으로 저장한다. */
+@Entity()
+export class Setting {
+  @PrimaryColumn() key: string;
+  @Column() value: string;
 }
 
 @Entity()
@@ -200,5 +215,5 @@ export class CodeSubscriber implements EntitySubscriberInterface {
 }
 
 export const entities = [
-  User, Session, Space, Status, TaskList, Tag, CustomField, FieldValue, Task, Dependency, ChecklistItem, Comment, Activity, Attachment,
+  User, Setting, Session, Space, Status, TaskList, Tag, CustomField, FieldValue, Task, Dependency, ChecklistItem, Comment, Activity, Attachment,
 ];
