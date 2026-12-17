@@ -6,7 +6,12 @@ export type User = { id: number; email: string; name: string; color: string };
 export type Status = { id: number; name: string; color: string; type: 'open' | 'active' | 'done' | 'closed'; position: number };
 export type Tag = { id: number; name: string; color: string };
 export type TaskList = { id: number; spaceId: number; name: string; taskCount: number };
-export type Space = { id: number; name: string; color: string; statuses: Status[]; lists: TaskList[]; tags: Tag[] };
+export type FieldType = 'text' | 'number' | 'dropdown' | 'checkbox' | 'date' | 'url';
+export type FieldOption = { id: number; name: string; color: string };
+/** 텍스트·URL·날짜는 문자열, 숫자, 체크박스는 불리언, 드롭다운은 선택지 id */
+export type FieldValue = string | number | boolean;
+export type CustomField = { id: number; name: string; type: FieldType; options: FieldOption[]; position: number };
+export type Space = { id: number; name: string; color: string; statuses: Status[]; lists: TaskList[]; tags: Tag[]; fields: CustomField[] };
 
 export type TaskFields = {
   title: string;
@@ -17,7 +22,8 @@ export type TaskFields = {
   assigneeIds: number[];
   tagIds: number[];
 };
-export type Patch = Partial<TaskFields & { description: string; archived: boolean }>;
+/** fields는 필드 id → 값이다. 보낸 필드만 바뀌고, null이면 값을 지운다. */
+export type Patch = Partial<TaskFields & { description: string; archived: boolean; fields: Record<number, FieldValue | null> }>;
 /** 고치기 시작할 때 보고 있던 값. 서버가 그사이 바뀌었는지 확인하는 데 쓴다. */
 export type Base = Partial<Pick<Patch, 'title' | 'description' | 'assigneeIds' | 'tagIds'>>;
 export type Conflict = { id: number; field: 'title' | 'description'; mine: string; theirs: string };
@@ -32,6 +38,7 @@ export type Task = TaskFields & {
   attachmentCount: number;
   coverId: number | null;
   archived: boolean;
+  fields: Record<number, FieldValue>;
   waitingOnIds: number[];
   /** 끝나지 않은 태스크를 기다리는 중 */
   blocked: boolean;
@@ -47,6 +54,16 @@ export type TaskDetail = Task & {
   activities: { id: number; userId: number; field: string; from: string | null; to: string | null; createdAt: string }[];
   checklist: { id: number; title: string; done: boolean }[];
 };
+
+/** 보낸 필드 값만 덮어쓰고 나머지는 그대로 둔다. */
+function withPatch<T extends { fields: Task['fields'] }>(task: T, { fields, ...patch }: Patch): T {
+  const next = { ...task.fields };
+  for (const [id, value] of Object.entries(fields ?? {})) {
+    if (value === null) delete next[Number(id)];
+    else next[Number(id)] = value;
+  }
+  return { ...task, ...patch, fields: next };
+}
 
 export class ApiError extends Error {
   constructor(public status: number, message: string, public conflict?: { field: Conflict['field']; current: string }) { super(message); }
@@ -128,11 +145,11 @@ export function useTaskMutations(listId: number) {
   const update = useMutation({
     mutationFn: ({ id, patch, base }: { id: number; patch: Patch; base: Base }) => api('PATCH', `tasks/${id}`, { ...patch, base }),
     onMutate: ({ id, patch }) => {
-      const { description: _, ...fields } = patch;
+      const { description: _, ...summary } = patch;
       void client.cancelQueries({ queryKey: ['task', id] }, { revert: false });
       const detail = client.getQueryData<TaskDetail>(['task', id]);
-      if (detail) client.setQueryData(['task', id], { ...detail, ...patch });
-      return { ...optimistic((tasks) => tasks.map((t) => (t.id === id ? { ...t, ...fields } : t))), detail };
+      if (detail) client.setQueryData(['task', id], withPatch(detail, patch));
+      return { ...optimistic((tasks) => tasks.map((t) => (t.id === id ? withPatch(t, summary) : t))), detail };
     },
     onError: (error, { id, patch }, context) => {
       onError(error, null, context);

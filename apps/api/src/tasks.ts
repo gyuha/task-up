@@ -6,7 +6,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Type } from 'class-transformer';
 import {
-  IsArray, IsBoolean, IsInt, IsISO8601, IsNotEmpty, IsOptional, IsString, Matches, Max, MaxLength, Min,
+  IsArray, IsBoolean, IsInt, IsISO8601, IsNotEmpty, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min,
   ValidateIf, ValidateNested,
 } from 'class-validator';
 import type { Response } from 'express';
@@ -16,7 +16,7 @@ import { unlink } from 'node:fs/promises';
 import { In, IsNull, Repository } from 'typeorm';
 import { CurrentUser } from './auth.js';
 import { uploadDir } from './config.js';
-import { Activity, Attachment, ChecklistItem, Comment, Dependency, Status, Tag, Task, TaskList, User } from './entities.js';
+import { Activity, Attachment, ChecklistItem, Comment, CustomField, Dependency, FieldValue, Status, Tag, Task, TaskList, User } from './entities.js';
 import { Live } from './live.js';
 import { SpacesService } from './spaces.js';
 import { trim } from './util.js';
@@ -39,6 +39,8 @@ class UpdateTaskDto {
   @IfPresent() @IsArray() @IsInt({ each: true }) assigneeIds?: number[];
   @IfPresent() @IsArray() @IsInt({ each: true }) tagIds?: number[];
   @IfPresent() @IsBoolean() archived?: boolean;
+  /** 필드 id → 값. null이면 값을 지운다. 값의 형식은 필드 종류에 따라 서비스가 검증한다. */
+  @IfPresent() @IsObject() fields?: Record<string, unknown>;
 }
 
 /** 사용자가 고치기 시작할 때 보고 있던 값 */
@@ -89,6 +91,43 @@ class UpdateChecklistDto {
 const mergeIds = (current: number[], base: number[], next: number[]) =>
   [...current.filter((id) => next.includes(id) || !base.includes(id)), ...next.filter((id) => !base.includes(id) && !current.includes(id))];
 
+const URL_VALUE = /^https?:\/\/\S+$/;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** 필드 값을 검증해 저장할 JSON 문자열로 바꾼다. 비어 있으면 null(= 값 없음). */
+function parseFieldValue(field: CustomField, raw: unknown): string | null {
+  if (raw === null) return null;
+  const bad = () => new BadRequestException(`Invalid value for ${field.name}`);
+  switch (field.type) {
+    case 'text':
+      if (typeof raw !== 'string' || raw.length > 2000) throw bad();
+      return raw === '' ? null : JSON.stringify(raw);
+    case 'url':
+      if (typeof raw !== 'string' || raw.length > 2000 || !URL_VALUE.test(raw)) throw bad();
+      return JSON.stringify(raw);
+    case 'number':
+      if (typeof raw !== 'number' || !Number.isFinite(raw)) throw bad();
+      return JSON.stringify(raw);
+    case 'checkbox':
+      if (typeof raw !== 'boolean') throw bad();
+      return JSON.stringify(raw);
+    case 'date':
+      if (typeof raw !== 'string' || !DAY.test(raw) || new Date(`${raw}T00:00:00Z`).toISOString().slice(0, 10) !== raw) throw bad();
+      return JSON.stringify(raw);
+    case 'dropdown':
+      if (!field.options.some((o) => o.id === raw)) throw bad();
+      return JSON.stringify(raw);
+  }
+}
+
+/** 활동 기록에 남길 사람이 읽는 값 */
+function showFieldValue(field: CustomField, json: string) {
+  const value = JSON.parse(json);
+  if (field.type === 'dropdown') return field.options.find((o) => o.id === value)?.name ?? String(value);
+  if (field.type === 'checkbox') return value ? 'checked' : 'unchecked';
+  return String(value).slice(0, 200);
+}
+
 @Injectable()
 export class TasksService {
   constructor(
@@ -102,12 +141,15 @@ export class TasksService {
     @InjectRepository(ChecklistItem) private checklist: Repository<ChecklistItem>,
     @InjectRepository(Attachment) private attachments: Repository<Attachment>,
     @InjectRepository(Dependency) private dependencies: Repository<Dependency>,
+    @InjectRepository(CustomField) private customFields: Repository<CustomField>,
+    @InjectRepository(FieldValue) private fieldValues: Repository<FieldValue>,
     private live: Live,
   ) {}
 
-  private toSummary({ assignees, tags, attachments, description, waitingOn, ...task }: Task) {
+  private toSummary({ assignees, tags, attachments, description, waitingOn, ...task }: Task, fields: FieldValue[] = []) {
     return {
       ...task,
+      fields: Object.fromEntries(fields.map((f) => [f.fieldId, JSON.parse(f.value)])),
       hasDescription: description !== '',
       assigneeIds: assignees.map((u) => u.id),
       tagIds: tags.map((t) => t.id),
@@ -125,7 +167,8 @@ export class TasksService {
       relations: { assignees: true, tags: true, attachments: true, waitingOn: { dependsOn: { status: true } } },
       order: { position: 'ASC', id: 'ASC' },
     });
-    return tasks.map((t) => this.toSummary(t));
+    const values = await this.fieldValues.find({ where: { task: { listId } } });
+    return tasks.map((t) => this.toSummary(t, values.filter((v) => v.taskId === t.id)));
   }
 
   private async load(id: number) {
@@ -142,14 +185,15 @@ export class TasksService {
   async findOne(id: number) {
     const task = await this.load(id);
     const where = { taskId: id };
-    const [comments, activities, checklist, blocking] = await Promise.all([
+    const [comments, activities, checklist, blocking, values] = await Promise.all([
       this.comments.find({ where, order: { id: 'ASC' } }),
       this.activities.find({ where, order: { id: 'ASC' } }),
       this.checklist.find({ where, order: { id: 'ASC' } }),
       this.dependencies.find({ where: { dependsOnId: id }, relations: { task: true } }),
+      this.fieldValues.findBy({ taskId: id }),
     ]);
     const link = ({ id, title, statusId, listId }: Task) => ({ id, title, statusId, listId });
-    const { status: _status, list: _list, ...summary } = this.toSummary(task);
+    const { status: _status, list: _list, ...summary } = this.toSummary(task, values);
     return {
       ...summary, description: task.description, attachments: task.attachments, comments, activities, checklist,
       waitingOn: task.waitingOn.map((d) => link(d.dependsOn)), blocking: blocking.map((d) => link(d.task)),
@@ -184,12 +228,40 @@ export class TasksService {
       listId, parentId: dto.parentId ?? null, statusId: status.id, title: dto.title,
       createdById: user.id, position: await this.nextPosition(listId, status.id), assignees: [], tags: [], waitingOn: [],
     });
-    const { title: _title, parentId: _parentId, statusId: _statusId, ...rest } = dto;
+    const { title: _title, parentId: _parentId, statusId: _statusId, fields, ...rest } = dto;
     await this.applyFields(task, list.spaceId, rest);
+    const custom = await this.fieldChanges(list.spaceId, null, fields);
     await this.tasks.save(task);
+    await this.writeFields(task.id, custom.writes);
     await this.log(task.id, user.id, 'created', null, null);
     this.live.changed({ listId });
     return this.findOne(task.id);
+  }
+
+  /** 필드 값 변경을 검증하고, 저장할 값과 활동 기록을 돌려준다. 저장은 태스크를 저장한 뒤 writeFields가 한다. */
+  private async fieldChanges(spaceId: number, taskId: number | null, input: Record<string, unknown> | undefined) {
+    const writes: { fieldId: number; value: string | null }[] = [];
+    const changes: [field: string, from: string | null, to: string | null][] = [];
+    if (!input) return { writes, changes };
+    const fields = await this.customFields.findBy({ spaceId });
+    const current = new Map((taskId === null ? [] : await this.fieldValues.findBy({ taskId })).map((v) => [v.fieldId, v.value]));
+    for (const [key, raw] of Object.entries(input)) {
+      const field = fields.find((f) => String(f.id) === key);
+      if (!field) throw new BadRequestException('Unknown field');
+      const value = parseFieldValue(field, raw);
+      const before = current.get(field.id) ?? null;
+      if (value === before) continue;
+      writes.push({ fieldId: field.id, value });
+      changes.push([`custom:${field.name}`, before && showFieldValue(field, before), value && showFieldValue(field, value)]);
+    }
+    return { writes, changes };
+  }
+
+  private async writeFields(taskId: number, writes: { fieldId: number; value: string | null }[]) {
+    for (const { fieldId, value } of writes) {
+      if (value === null) await this.fieldValues.delete({ taskId, fieldId });
+      else await this.fieldValues.upsert({ taskId, fieldId, value }, ['taskId', 'fieldId']);
+    }
   }
 
   /** 값을 검증해 태스크에 반영하고, 달라진 항목의 활동 기록을 돌려준다. */
@@ -253,7 +325,10 @@ export class TasksService {
       task.status = status;
       task.statusId = status.id;
     }
+    const custom = await this.fieldChanges(task.list.spaceId, id, dto.fields);
+    changes.push(...custom.changes);
     await this.tasks.save(task);
+    await this.writeFields(id, custom.writes);
     for (const change of changes) await this.log(id, user.id, ...change);
     // 연결된 태스크는 다른 리스트에 있을 수 있고, 그 화면에도 이 태스크의 상태가 보인다.
     const linked = await this.dependencies.existsBy([{ taskId: id }, { dependsOnId: id }]);
@@ -301,15 +376,43 @@ export class TasksService {
         t.tags = t.tags.map((x) => tags.get(x.name)!);
       }
     }
+    const carry = target.spaceId !== task.list.spaceId ? await this.fieldCarryOver(task.list.spaceId, target.spaceId) : null;
     for (const [i, t] of family.entries()) {
       t.position = await this.nextPosition(listId, t.statusId) + i;
       t.list = target;
       t.listId = listId;
     }
     await this.tasks.save(family);
+    if (carry) await this.carryFieldValues(family.map((t) => t.id), carry);
     await this.log(id, user.id, 'list', from, target.name);
     if (task.status.name !== oldStatus) await this.log(id, user.id, 'status', oldStatus, task.status.name);
     this.live.changed();
+  }
+
+  /** 다른 Space로 옮길 때, 이름과 종류가 같은 필드로 값을 잇는다. 선택지는 이름으로 맞춘다. */
+  private async fieldCarryOver(from: number, to: number) {
+    const [olds, news] = await Promise.all([this.customFields.findBy({ spaceId: from }), this.customFields.findBy({ spaceId: to })]);
+    return new Map(olds.flatMap((old) => {
+      const match = news.find((n) => n.name === old.name && n.type === old.type);
+      if (!match) return [];
+      const options = new Map(old.options.flatMap((o) => { const m = match.options.find((x) => x.name === o.name); return m ? [[o.id, m.id] as const] : []; }));
+      return [[old.id, { fieldId: match.id, type: old.type, options }] as const];
+    }));
+  }
+
+  private async carryFieldValues(
+    taskIds: number[], carry: Map<number, { fieldId: number; type: string; options: Map<number, number> }>,
+  ) {
+    const values = await this.fieldValues.findBy({ taskId: In(taskIds) });
+    await this.fieldValues.delete({ taskId: In(taskIds) });
+    const kept = values.flatMap(({ taskId, fieldId, value }) => {
+      const to = carry.get(fieldId);
+      if (!to) return [];
+      if (to.type !== 'dropdown') return [{ taskId, fieldId: to.fieldId, value }];
+      const option = to.options.get(JSON.parse(value));
+      return option === undefined ? [] : [{ taskId, fieldId: to.fieldId, value: JSON.stringify(option) }];
+    });
+    if (kept.length) await this.fieldValues.insert(kept);
   }
 
   search(q: string) {

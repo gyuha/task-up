@@ -1,5 +1,5 @@
 import {
-  Archive, ArrowUpDown, CalendarDays, ChartGantt, CircleCheck, Layers, List, ListChecks, ListFilter, Plus, SquareChartGantt, SquareKanban, Table2, X,
+  Archive, ArrowUpDown, CircleDashed, Settings2, CalendarDays, ChartGantt, CircleCheck, Layers, List, ListChecks, ListFilter, Plus, SquareChartGantt, SquareKanban, Table2, X,
 } from 'lucide-react';
 import { useState } from 'react';
 import { Navigate, NavLink, useParams, useSearchParams } from 'react-router-dom';
@@ -7,13 +7,15 @@ import { ApiError, useSend, useSpaces, useTaskMutations, useTasks, useUsers, typ
 import { ListCtx } from './context';
 import { CreateTaskDialog } from './CreateTask';
 import { ConflictDialog } from './ConflictDialog';
+import { FieldEditor } from './FieldEditor';
 import { Menu, MenuItem } from './fields';
 import { FilterPanel } from './FilterPanel';
 import { usePlace } from './live';
 import { Viewers } from './Presence';
 import { TaskModal } from './TaskModal';
+import { StatusEditor } from './StatusEditor';
 import { Avatar, Popover } from './ui';
-import { GROUPS, isActive, matches, NO_FILTERS, SORTS, useViewSettings, type GroupBy, type SortBy } from './viewSettings';
+import { COLUMNS, fieldColumn, GROUPS, isActive, matches, NO_FILTERS, SORTS, useViewSettings, type GroupBy, type SortBy } from './viewSettings';
 import { BoardView } from './views/BoardView';
 import { CalendarView } from './views/CalendarView';
 import { GanttView } from './views/GanttView';
@@ -48,6 +50,8 @@ function ListContent({ me, listId }: { me: User; listId: number }) {
   const [showClosed, setShowClosed] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [editingStatuses, setEditingStatuses] = useState(false);
+  const [editingFields, setEditingFields] = useState(false);
 
   usePlace('listId', listId);
 
@@ -57,6 +61,8 @@ function ListContent({ me, listId }: { me: User; listId: number }) {
   if (!active || (spaces.data && !spaces.isFetching && !list) || (tasks.error instanceof ApiError && tasks.error.status === 404)) return <Navigate to="/" replace />;
   if (!space || !list || !users.data || !tasks.data) return null;
 
+  // 지워진 필드의 열은 건너뛴다.
+  const settings = { ...viewSettings, columns: viewSettings.columns.filter((c) => c in COLUMNS || space.fields.some((f) => fieldColumn(f.id) === c)) };
   const statusOf = (id: number) => space.statuses.find((s) => s.id === id) ?? space.statuses[0]; // 방금 지워진 상태일 수 있다.
   const statuses = space.statuses.filter((s) => showClosed || s.type !== 'closed');
   const query = (params.get('q') ?? '').trim().toLowerCase();
@@ -77,7 +83,7 @@ function ListContent({ me, listId }: { me: User; listId: number }) {
   return (
     <ListCtx.Provider
       value={{
-        space, list, me, users: users.data, tasks: visible, allTasks: shown, statuses, statusOf, update, move, view: viewSettings, setView,
+        space, list, me, users: users.data, tasks: visible, allTasks: shown, statuses, statusOf, update, move, view: settings, setView,
         openTask: setTask,
         create: (body) => send.mutateAsync(['POST', `lists/${listId}/tasks`, body]),
       }}
@@ -141,10 +147,14 @@ function ListContent({ me, listId }: { me: User; listId: number }) {
         >
           <Avatar user={me} size={16} />
         </button>
+        <button className="tool" aria-label="Edit statuses" title="Edit statuses" onClick={() => setEditingStatuses(true)}><CircleDashed size={15} /></button>
+        <button className="tool" aria-label="Edit fields" title="Edit fields" onClick={() => setEditingFields(true)}><Settings2 size={15} /></button>
         <span className="divider" />
         <button className="btn primary new-task" onClick={() => setCreating(true)}><Plus size={15} /> Task</button>
       </div>
       <div className="view"><View /></div>
+      {editingFields && <FieldEditor spaceId={space.id} close={() => setEditingFields(false)} />}
+      {editingStatuses && <StatusEditor spaceId={space.id} close={() => setEditingStatuses(false)} />}
       {creating && <CreateTaskDialog close={() => setCreating(false)} />}
       {openId && <TaskModal key={openId} id={openId} hold={conflict !== null} close={() => setTask(null)} />}
       {conflict && <ConflictDialog key={conflict.theirs} conflict={conflict} close={clearConflict} />}

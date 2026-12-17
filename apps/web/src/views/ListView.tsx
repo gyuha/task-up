@@ -8,12 +8,13 @@ import { InlineCreate } from '../CreateTask';
 import { localDay, shortDate } from '../dates';
 import { AssigneeField, DateField, Menu, MenuItem, PRIORITIES, PriorityField, StatusField, TagField } from '../fields';
 import { Avatar, Popover, StatusIcon, StatusPill, TagChip } from '../ui';
-import { COLUMNS, groupTasks, sortTasks, toggle, type Column, type Group } from '../viewSettings';
+import { FieldInput } from '../FieldInput';
+import { COLUMNS, columnLabel, fieldColumn, groupTasks, sortTasks, toggle, type Column, type Group } from '../viewSettings';
 
 type Selection = { selected: number[]; toggleSelected: (id: number) => void };
 
 export function ListView() {
-  const { tasks, statuses, users, view, setView } = useList();
+  const { tasks, statuses, users, view, setView, space } = useList();
   const [selected, setSelected] = useState<number[]>([]);
   const all = groupTasks(sortTasks(tasks, view.sortBy), view.groupBy, { statuses, users, priorities: PRIORITIES });
   const filled = all.filter((g) => g.tasks.length);
@@ -25,12 +26,15 @@ export function ListView() {
     <div className="scroll list-view" style={{ '--columns': view.columns.length } as CSSProperties}>
       <div className="list-grid list-head">
         <span>Name</span>
-        {view.columns.map((c) => <span key={c}>{COLUMNS[c]}</span>)}
+        {view.columns.map((c) => <span key={c}>{columnLabel(c, space.fields)}</span>)}
         <Popover label="Add column" className="tool" width={200} button={<Plus size={14} />}>
           {() => (
             <Menu title="Columns">
-              {(Object.keys(COLUMNS) as Column[]).map((c) => (
-                <MenuItem key={c} selected={view.columns.includes(c)} onClick={() => setView({ columns: toggle(view.columns, c) })}>{COLUMNS[c]}</MenuItem>
+              {(Object.keys(COLUMNS) as (keyof typeof COLUMNS)[]).map((c) => (
+                <MenuItem key={c} selected={view.columns.includes(c)} onClick={() => setView({ columns: toggle(view.columns, c) })}>{COLUMNS[c as keyof typeof COLUMNS]}</MenuItem>
+              ))}
+              {space.fields.map((f) => (
+                <MenuItem key={f.id} selected={view.columns.includes(fieldColumn(f.id))} onClick={() => setView({ columns: toggle(view.columns, fieldColumn(f.id)) })}>{f.name}</MenuItem>
               ))}
             </Menu>
           )}
@@ -87,7 +91,9 @@ function GroupSection({ group, ...selection }: { group: Group } & Selection) {
 function Cell({ column, task, change }: { column: Column; task: Task; change: (patch: Patch) => void }) {
   const { space, statusOf } = useList();
   const props = { className: 'cell', value: task, onChange: change };
-  switch (column) {
+  const custom = space.fields.find((f) => fieldColumn(f.id) === column);
+  if (custom) return <FieldInput className="cell" field={custom} value={task.fields[custom.id]} onChange={(value) => change({ fields: { [custom.id]: value } })} />;
+  switch (column as keyof typeof COLUMNS) {
     case 'assignee': return <AssigneeField {...props} />;
     case 'dueDate': return <DateField {...props} />;
     case 'startDate': return <DateField {...props} show="startDate" />;

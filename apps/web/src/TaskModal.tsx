@@ -8,6 +8,7 @@ import { Navigate, useParams } from 'react-router-dom';
 import { ApiError, useSend, useTask, type Base, type Patch, type TaskDetail } from './api';
 import { useList } from './context';
 import { Dependencies } from './Dependencies';
+import { FIELD_TYPES, FieldInput } from './FieldInput';
 import { localDay, longDate, shortDate } from './dates';
 import { AssigneeField, DateField, PriorityField, StatusField, TagField } from './fields';
 import { ListPicker } from './ListPicker';
@@ -94,6 +95,10 @@ function Detail({ task, change }: { task: TaskDetail; change: (patch: Patch, bas
         {row(<Calendar size={15} />, 'Dates', <DateField className="field-value" range value={task} onChange={change} empty="Start → Due" />)}
         {row(<Flag size={15} />, 'Priority', <PriorityField className="field-value" value={task} onChange={change} empty="Empty" />)}
         {row(<Tag size={15} />, 'Tags', <TagField className="field-value" value={task} onChange={change} empty="Empty" />)}
+        {space.fields.map((f) => {
+          const Icon = FIELD_TYPES[f.type].icon;
+          return row(<Icon size={15} />, f.name, <FieldInput key={f.id} className="field-value" field={f} value={task.fields[f.id]} onChange={(value) => change({ fields: { [f.id]: value } })} />);
+        })}
       </div>
       <EditingNote taskId={task.id} field="description" />
       <Description text={task.description} save={(description, base) => change({ description }, { description: base })} />
@@ -244,6 +249,10 @@ function ActivityText({ activity: { field, from, to } }: { activity: TaskDetail[
     <span className="activity-status"><i style={{ background: space.statuses.find((s) => s.name === name)?.color }} />{name}</span>
   );
   const show = (value: string) => (field.endsWith('Date') ? shortDate(value) : value);
+  if (field.startsWith('custom:')) {
+    const name = field.slice('custom:'.length);
+    return to ? <>{from ? `changed ${name} from ${from} to` : `set ${name} to`} {to}</> : <>cleared {name}</>;
+  }
   switch (field) {
     case 'created': return <>created this task</>;
     case 'description': return <>updated the description</>;

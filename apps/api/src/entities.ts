@@ -4,6 +4,9 @@ import {
 } from 'typeorm';
 
 export type StatusType = 'open' | 'active' | 'done' | 'closed';
+export const FIELD_TYPES = ['text', 'number', 'dropdown', 'checkbox', 'date', 'url'] as const;
+export type FieldType = (typeof FIELD_TYPES)[number];
+export type FieldOption = { id: number; name: string; color: string };
 
 @Entity()
 export class User {
@@ -30,6 +33,7 @@ export class Space {
   @OneToMany(() => Status, (s) => s.space) statuses: Relation<Status[]>;
   @OneToMany(() => TaskList, (l) => l.space) lists: Relation<TaskList[]>;
   @OneToMany(() => Tag, (t) => t.space) tags: Relation<Tag[]>;
+  @OneToMany(() => CustomField, (f) => f.space) fields: Relation<CustomField[]>;
 }
 
 @Entity()
@@ -58,6 +62,29 @@ export class Tag {
   @ManyToOne(() => Space, (s) => s.tags, { onDelete: 'CASCADE' }) space: Relation<Space>;
   @Column() name: string;
   @Column() color: string;
+}
+
+/** Space마다 정의하는 사용자 필드. 값은 태스크별로 FieldValue에 저장한다. */
+@Entity()
+export class CustomField {
+  @PrimaryGeneratedColumn() id: number;
+  @Column() spaceId: number;
+  @ManyToOne(() => Space, (s) => s.fields, { onDelete: 'CASCADE' }) space: Relation<Space>;
+  @Column() name: string;
+  @Column('text') type: FieldType;
+  /** dropdown의 선택지. 다른 종류는 빈 배열 */
+  @Column('simple-json') options: FieldOption[];
+  @Column() position: number;
+}
+
+/** value는 JSON 문자열이다(문자열, 숫자, 불리언, 선택지 id). 값이 없으면 행을 두지 않는다. */
+@Entity()
+export class FieldValue {
+  @PrimaryColumn() taskId: number;
+  @PrimaryColumn() fieldId: number;
+  @ManyToOne(() => Task, { onDelete: 'CASCADE' }) task: Relation<Task>;
+  @ManyToOne(() => CustomField, { onDelete: 'CASCADE' }) field: Relation<CustomField>;
+  @Column('text') value: string;
 }
 
 @Entity()
@@ -126,7 +153,7 @@ export class Activity {
   @ManyToOne(() => Task, { onDelete: 'CASCADE' }) task: Relation<Task>;
   @Column() userId: number;
   @ManyToOne(() => User) user: Relation<User>;
-  /** created, status, title, description, priority, startDate, dueDate, assignees, tags, attachment, archived, list, waitingOn */
+  /** created, status, title, description, priority, startDate, dueDate, assignees, tags, attachment, archived, list, waitingOn, custom:<필드 이름> */
   @Column() field: string;
   @Column('text', { nullable: true }) from: string | null;
   @Column('text', { nullable: true }) to: string | null;
@@ -149,5 +176,5 @@ export class Attachment {
 }
 
 export const entities = [
-  User, Session, Space, Status, TaskList, Tag, Task, Dependency, ChecklistItem, Comment, Activity, Attachment,
+  User, Session, Space, Status, TaskList, Tag, CustomField, FieldValue, Task, Dependency, ChecklistItem, Comment, Activity, Attachment,
 ];

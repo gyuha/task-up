@@ -105,7 +105,7 @@ test('검색과 필터가 목록을 좁힌다', async ({ page }) => {
   await expect(titles).toHaveText(['배포 완료', '결제 오류', '결제 화면']);
   await page.getByRole('button', { name: 'Filters' }).click();
   await page.getByRole('button', { name: 'Add filter' }).click();
-  await page.getByLabel('Field').selectOption('Due date');
+  await page.getByLabel('Field', { exact: true }).selectOption('Due date');
   await page.getByRole('button', { name: 'Overdue' }).click();
   await expect(titles).toHaveText(['결제 오류']);
 });

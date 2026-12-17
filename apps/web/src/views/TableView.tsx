@@ -1,6 +1,8 @@
+import type { CSSProperties } from 'react';
 import { AlignLeft, Paperclip } from 'lucide-react';
 import { useList } from '../context';
 import { BlockedIcon } from '../Dependencies';
+import { FieldInput } from '../FieldInput';
 import { AssigneeField, DateField, PriorityField, StatusField } from '../fields';
 import { StatusIcon, StatusPill } from '../ui';
 
@@ -8,9 +10,9 @@ export function TableView() {
   const { tasks, space, statusOf, openTask, update } = useList();
   const rows = [...tasks].sort((a, b) => a.id - b.id);
   return (
-    <div className="scroll table-view" role="table">
+    <div className="scroll table-view" role="table" style={{ '--n': 4 + space.fields.length } as CSSProperties}>
       <div className="table-grid table-head" role="row">
-        <span /><span>Name</span><span>Assignee</span><span>Status</span><span>Due date</span><span>Priority</span>
+        <span /><span>Name</span><span>Assignee</span><span>Status</span><span>Due date</span><span>Priority</span>{space.fields.map((f) => <span key={f.id}>{f.name}</span>)}
       </div>
       {rows.map((t, i) => {
         const change = (patch: object) => update(t.id, patch);
@@ -28,6 +30,9 @@ export function TableView() {
             <StatusField className="cell" value={t} onChange={change}><StatusPill status={statusOf(t.statusId)} statuses={space.statuses} /></StatusField>
             <DateField className="cell" value={t} onChange={change} empty="" />
             <PriorityField className="cell" value={t} onChange={change} empty="" />
+            {space.fields.map((f) => (
+              <FieldInput key={f.id} className="cell" field={f} value={t.fields[f.id]} onChange={(value) => change({ fields: { [f.id]: value } })} />
+            ))}
           </div>
         );
       })}

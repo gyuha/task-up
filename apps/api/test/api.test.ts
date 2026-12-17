@@ -242,6 +242,101 @@ describe('종속, 이동, 보관, 댓글 수정', () => {
   });
 });
 
+describe('사용자 필드', () => {
+  const read = async (id: number) => (await alice.get(`/api/tasks/${id}`).expect(200)).body;
+  const fieldsOf = async (spaceId: number) => (await alice.get('/api/spaces')).body.find((s: any) => s.id === spaceId).fields;
+  const add = async (spaceId: number, body: object) => (await alice.post(`/api/spaces/${spaceId}/fields`).send(body).expect(201)).body;
+
+  it('종류별로 값을 저장하고, 잘못된 값은 아무것도 바꾸지 않고 거부한다', async () => {
+    const { body: sp } = await alice.post('/api/spaces').send({ name: 'Fields' }).expect(201);
+    const list = (await alice.get('/api/spaces')).body.find((s: any) => s.id === sp.id).lists[0].id;
+    const [note, cost, stage, done, due, link] = [
+      await add(sp.id, { name: '메모', type: 'text' }), await add(sp.id, { name: '비용', type: 'number' }),
+      await add(sp.id, { name: '단계', type: 'dropdown', options: [{ name: '설계', color: '#ff0000' }, { name: '개발', color: '#00ff00' }] }),
+      await add(sp.id, { name: '검수', type: 'checkbox' }), await add(sp.id, { name: '마감', type: 'date' }), await add(sp.id, { name: '링크', type: 'url' }),
+    ];
+    expect((await fieldsOf(sp.id)).map((f: any) => f.name)).toEqual(['메모', '비용', '단계', '검수', '마감', '링크']);
+    const [design, dev] = stage.options;
+    expect(design.id).not.toBe(dev.id);
+    const task = (await alice.post(`/api/lists/${list}/tasks`).send({ title: 't', fields: { [note.id]: '첫 메모', [cost.id]: 12.5 } }).expect(201)).body;
+    expect(task.fields).toEqual({ [note.id]: '첫 메모', [cost.id]: 12.5 });
+    const patch = (fields: object) => alice.patch(`/api/tasks/${task.id}`).send({ fields });
+    await patch({ [stage.id]: dev.id, [done.id]: true, [due.id]: '2026-12-31', [link.id]: 'https://example.com/a' }).expect(200);
+    await patch({ [cost.id]: null }).expect(200);
+    await patch({ [note.id]: '' }).expect(200);
+    const saved = await read(task.id);
+    expect(saved.fields).toEqual({ [stage.id]: dev.id, [done.id]: true, [due.id]: '2026-12-31', [link.id]: 'https://example.com/a' });
+    expect((await alice.get(`/api/lists/${list}/tasks`)).body[0].fields).toEqual(saved.fields);
+    const log = saved.activities.map((x: any) => [x.field, x.from, x.to]);
+    expect(log).toContainEqual(['custom:단계', null, '개발']);
+    expect(log).toContainEqual(['custom:비용', '12.5', null]);
+    expect(log).toContainEqual(['custom:검수', null, 'checked']);
+
+    const bad = [
+      { [cost.id]: '12' }, { [cost.id]: null, [done.id]: 'yes' }, { [stage.id]: 999 }, { [stage.id]: 'dev' }, { [due.id]: '2026-02-30' },
+      { [link.id]: 'javascript:alert(1)' }, { [note.id]: 'x'.repeat(2001) }, { 999: 'x' }, { abc: 'x' }, { [done.id]: 1 },
+    ];
+    for (const fields of bad) await patch(fields).expect(400);
+    expect(await read(task.id)).toMatchObject({ fields: saved.fields });
+    await alice.patch(`/api/tasks/${task.id}`).send({ fields: 'x' }).expect(400);
+    await alice.post(`/api/lists/${list}/tasks`).send({ title: 'bad', fields: { [cost.id]: 'x' } }).expect(400);
+    expect((await alice.get(`/api/lists/${list}/tasks`)).body).toHaveLength(1);
+    // 다른 Space의 필드는 쓸 수 없다.
+    const other = await add(space.id, { name: '다른 곳', type: 'text' });
+    await patch({ [other.id]: 'x' }).expect(400);
+    await alice.delete(`/api/spaces/${sp.id}`).expect(204);
+  });
+
+  it('이름과 순서를 바꾸고, 선택지를 지우면 그 값도 지워지며, 필드를 지우면 값이 사라진다', async () => {
+    const { body: own } = await alice.post('/api/spaces').send({ name: 'FieldEdit' }).expect(201);
+    const ownList = (await alice.get('/api/spaces')).body.find((x: any) => x.id === own.id).lists[0].id;
+    const newTask = async (body: object) => (await alice.post(`/api/lists/${ownList}/tasks`).send(body).expect(201)).body;
+    const space = own;
+    const f = await add(space.id, { name: '우선', type: 'dropdown', options: [{ name: 'A', color: '#111111' }, { name: 'B', color: '#222222' }] });
+    const g = await add(space.id, { name: '비고', type: 'text' });
+    await alice.post(`/api/spaces/${space.id}/fields`).send({ name: '우선', type: 'text' }).expect(400);
+    await alice.post(`/api/spaces/${space.id}/fields`).send({ name: 'x', type: 'text', options: [{ name: 'a', color: '#111111' }] }).expect(400);
+    await alice.post(`/api/spaces/${space.id}/fields`).send({ name: 'x', type: 'weird' }).expect(400);
+    const [t1, t2] = [await newTask({ title: 'f1', fields: { [f.id]: f.options[0].id, [g.id]: 'keep' } }), await newTask({ title: 'f2', fields: { [f.id]: f.options[1].id } })];
+    await alice.patch(`/api/fields/${f.id}`).send({ name: '우선순위', position: 0 }).expect(204);
+    await alice.patch(`/api/fields/${g.id}`).send({ options: [] }).expect(400);
+    await alice.patch(`/api/fields/${f.id}`).send({ name: '비고' }).expect(400);
+    await alice.patch(`/api/fields/${f.id}`).send({ options: [{ id: 999, name: 'Z', color: '#111111' }] }).expect(400);
+    expect((await fieldsOf(space.id)).map((x: any) => x.name).slice(0, 2)).toEqual(['우선순위', '비고']);
+    // B만 남기고 이름을 바꾸고, 새 선택지를 더한다.
+    await alice.patch(`/api/fields/${f.id}`).send({ options: [{ id: f.options[1].id, name: 'B2', color: '#222222' }, { name: 'C', color: '#333333' }] }).expect(204);
+    const after = (await fieldsOf(space.id)).find((x: any) => x.id === f.id);
+    expect(after.options.map((o: any) => o.name)).toEqual(['B2', 'C']);
+    expect(after.options[1].id).toBeGreaterThan(f.options[1].id);
+    expect((await read(t1.id)).fields).toEqual({ [g.id]: 'keep' });
+    expect((await read(t2.id)).fields).toEqual({ [f.id]: f.options[1].id });
+    await alice.delete(`/api/fields/${g.id}`).expect(204);
+    await alice.delete(`/api/fields/${g.id}`).expect(404);
+    expect((await read(t1.id)).fields).toEqual({});
+    await alice.delete(`/api/fields/${f.id}`).expect(204);
+    await alice.delete(`/api/spaces/${own.id}`).expect(204);
+  });
+
+  it('다른 Space로 옮기면 이름과 종류가 같은 필드로 값이 따라간다', async () => {
+    const { body: to } = await alice.post('/api/spaces').send({ name: 'FieldTarget' }).expect(201);
+    const target = (await alice.get('/api/spaces')).body.find((s: any) => s.id === to.id);
+    const [memo, kind, lost] = [
+      await add(space.id, { name: '이사 메모', type: 'text' }),
+      await add(space.id, { name: '이사 종류', type: 'dropdown', options: [{ name: '가', color: '#111111' }, { name: '나', color: '#222222' }] }),
+      await add(space.id, { name: '이사 비용', type: 'number' }),
+    ];
+    const newMemo = await add(to.id, { name: '이사 메모', type: 'text' });
+    const newKind = await add(to.id, { name: '이사 종류', type: 'dropdown', options: [{ name: '나', color: '#999999' }] });
+    await add(to.id, { name: '이사 비용', type: 'text' }); // 이름은 같지만 종류가 달라 잇지 않는다.
+    const parent = await newTask({ title: 'mover', fields: { [memo.id]: '따라와', [kind.id]: kind.options[1].id, [lost.id]: 5 } });
+    const child = await newTask({ title: 'mover child', parentId: parent.id, fields: { [kind.id]: kind.options[0].id, [memo.id]: '하위' } });
+    await alice.patch(`/api/tasks/${parent.id}/list`).send({ listId: target.lists[0].id }).expect(204);
+    expect((await read(parent.id)).fields).toEqual({ [newMemo.id]: '따라와', [newKind.id]: newKind.options[0].id });
+    expect((await read(child.id)).fields).toEqual({ [newMemo.id]: '하위' }); // '가'는 대상에 없는 선택지
+    await alice.delete(`/api/spaces/${to.id}`).expect(204);
+  });
+});
+
 describe('첨부', () => {
   it('한글 이름을 보존하고, 위험한 형식은 내려받게 하며, 삭제 시 파일도 지운다', async () => {
     const task = await newTask({ title: 'files' });

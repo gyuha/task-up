@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Patch, Status, Task, User } from './api';
+import type { CustomField, Patch, Status, Task, User } from './api';
 import { addDays, dueLabel, today, weekday } from './dates';
 
 export const GROUPS = { status: 'Status', assignee: 'Assignee', priority: 'Priority', dueDate: 'Due date' };
@@ -7,7 +7,11 @@ export const SORTS = { manual: 'Manual', title: 'Name', dueDate: 'Due date', pri
 export const COLUMNS = { assignee: 'Assignee', dueDate: 'Due date', priority: 'Priority', status: 'Status', startDate: 'Start date', tags: 'Tags', createdAt: 'Date created' };
 export type GroupBy = keyof typeof GROUPS;
 export type SortBy = keyof typeof SORTS;
-export type Column = keyof typeof COLUMNS;
+/** 기본 열이거나, 사용자 필드(`field:<id>`) */
+export type Column = keyof typeof COLUMNS | `field:${number}`;
+export const fieldColumn = (id: number): Column => `field:${id}`;
+export const columnLabel = (column: Column, fields: CustomField[]) =>
+  column in COLUMNS ? COLUMNS[column as keyof typeof COLUMNS] : fields.find((f) => fieldColumn(f.id) === column)?.name ?? ''; 
 
 type Settings = { groupBy: GroupBy; sortBy: SortBy; columns: Column[] };
 const DEFAULTS: Settings = { groupBy: 'status', sortBy: 'manual', columns: ['assignee', 'dueDate', 'priority'] };

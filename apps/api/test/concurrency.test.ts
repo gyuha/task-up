@@ -131,6 +131,9 @@ describe('실시간 연결', () => {
     const file = await expectChange(alice.post(`/api/tasks/${taskId}/attachments`).attach('file', Buffer.from('x'), 'x.txt'), { listId, taskId });
     await expectChange(alice.delete(`/api/attachments/${file.id}`), {});
     await expectChange(alice.post(`/api/spaces/${space.id}/tags`).send({ name: 'live', color: '#ffffff' }), {});
+    const field = await expectChange(alice.post(`/api/spaces/${space.id}/fields`).send({ name: 'live', type: 'text' }), {});
+    await expectChange(alice.patch(`/api/fields/${field.id}`).send({ name: 'live2' }), {});
+    await expectChange(alice.delete(`/api/fields/${field.id}`), {});
     const list = await expectChange(alice.post(`/api/spaces/${space.id}/lists`).send({ name: 'L' }), {});
     await expectChange(alice.patch(`/api/lists/${list.id}`).send({ name: 'L2' }), {});
     await expectChange(alice.delete(`/api/lists/${list.id}`), {});

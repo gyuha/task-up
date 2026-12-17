@@ -4,6 +4,7 @@ import type { Status, Task } from '../api';
 import { useList } from '../context';
 import { BlockedIcon } from '../Dependencies';
 import { InlineCreate } from '../CreateTask';
+import { fieldSummary } from '../FieldInput';
 import { AssigneeField, DateField, PriorityField, TagField } from '../fields';
 import { StatusPill } from '../ui';
 
@@ -47,7 +48,8 @@ function Column({ status }: { status: Status }) {
 }
 
 function Card({ task }: { task: Task }) {
-  const { openTask, update } = useList();
+  const { openTask, update, space } = useList();
+  const summaries = space.fields.flatMap((f) => fieldSummary(f, task.fields[f.id]) ?? []);
   const change = (patch: object) => update(task.id, patch);
   return (
     <article
@@ -62,6 +64,7 @@ function Card({ task }: { task: Task }) {
           {task.attachmentCount > 0 && <><Paperclip size={13} /> {task.attachmentCount}</>}
         </div>
       )}
+      {summaries.length > 0 && <div className="card-custom">{summaries.map((text) => <span key={text} className="chip">{text}</span>)}</div>}
       <div className="card-fields">
         <AssigneeField className="plain" value={task} onChange={change} empty={<CircleUserRound size={15} />} />
         <DateField className="chip" value={task} onChange={change} empty={<Calendar size={14} />} />

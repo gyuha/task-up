@@ -57,10 +57,10 @@ test('조건을 AND와 OR로 조합해 거른다', async ({ page }) => {
   await page.getByRole('button', { name: 'Add filter' }).click();
   await expect(titles(page)).toHaveCount(4);
   const rule = (n: number) => page.getByRole('region', { name: `Filter ${n}` });
-  await rule(1).getByLabel('Field').selectOption('Priority');
+  await rule(1).getByLabel('Field', { exact: true }).selectOption('Priority');
   await rule(1).getByRole('button', { name: 'Urgent' }).click();
   await page.getByRole('button', { name: 'Add filter' }).click();
-  await rule(2).getByLabel('Field').selectOption('Due date');
+  await rule(2).getByLabel('Field', { exact: true }).selectOption('Due date');
   await rule(2).getByRole('button', { name: 'Overdue' }).click();
   await expect(titles(page)).toHaveText(['급하고 늦음']);
   await rule(2).getByLabel('Match').selectOption('Or');
@@ -99,8 +99,6 @@ test('여러 태스크를 골라 한꺼번에 바꾸고 지운다', async ({ pag
 
 test('상태를 추가, 변경, 정렬하고 태스크를 옮기며 지운다', async ({ page }) => {
   const { space, saved } = await openList(page, 'board', [{ title: '옮겨질 작업', status: '진행중' }]);
-  await page.getByText(space.name).first().hover();
-  await page.getByRole('button', { name: `Space menu: ${space.name}` }).click();
   await page.getByRole('button', { name: 'Edit statuses' }).click();
   const editor = page.getByRole('dialog', { name: `Statuses in ${space.name}` });
   await editor.getByLabel('Add Active status').fill('검토');

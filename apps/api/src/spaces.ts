@@ -3,12 +3,15 @@ import {
   ParseIntPipe, Patch, Post, Query,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { IsHexColor, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsArray, IsHexColor, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
 import { unlink } from 'node:fs/promises';
 import { join } from 'node:path';
-import { FindOptionsWhere, Repository } from 'typeorm';
+import { FindOptionsWhere, In, Repository } from 'typeorm';
 import { uploadDir } from './config.js';
-import { Attachment, Space, Status, StatusType, Tag, Task, TaskList } from './entities.js';
+import {
+  Attachment, CustomField, FIELD_TYPES, FieldType, FieldValue, Space, Status, StatusType, Tag, Task, TaskList,
+} from './entities.js';
 import { Live } from './live.js';
 import { trim } from './util.js';
 
@@ -46,6 +49,24 @@ class UpdateStatusDto {
   @IsOptional() @IsInt() @Min(0) position?: number;
 }
 
+class OptionDto {
+  @IsOptional() @IsInt() id?: number;
+  @trim @IsString() @IsNotEmpty() @MaxLength(100) name: string;
+  @IsHexColor() color: string;
+}
+
+class FieldDto extends NameDto {
+  @IsIn(FIELD_TYPES) type: FieldType;
+  @IsOptional() @IsArray() @ValidateNested({ each: true }) @Type(() => OptionDto) options?: OptionDto[];
+}
+
+class UpdateFieldDto {
+  @IsOptional() @trim @IsString() @IsNotEmpty() @MaxLength(100) name?: string;
+  @IsOptional() @IsInt() @Min(0) position?: number;
+  /** 전체 목록. id가 있으면 기존 선택지, 없으면 새 선택지다. 빠진 선택지의 값은 지워진다. */
+  @IsOptional() @IsArray() @ValidateNested({ each: true }) @Type(() => OptionDto) options?: OptionDto[];
+}
+
 const TYPE_ORDER: StatusType[] = ['open', 'active', 'done', 'closed'];
 
 @Injectable()
@@ -57,13 +78,15 @@ export class SpacesService {
     @InjectRepository(Tag) private tags: Repository<Tag>,
     @InjectRepository(Task) private tasks: Repository<Task>,
     @InjectRepository(Attachment) private attachments: Repository<Attachment>,
+    @InjectRepository(CustomField) private fields: Repository<CustomField>,
+    @InjectRepository(FieldValue) private fieldValues: Repository<FieldValue>,
     private live: Live,
   ) {}
 
   async findAll() {
     const spaces = await this.spaces.find({
-      relations: { statuses: true, lists: true, tags: true },
-      order: { id: 'ASC', statuses: { position: 'ASC' }, lists: { id: 'ASC' }, tags: { id: 'ASC' } },
+      relations: { statuses: true, lists: true, tags: true, fields: true },
+      order: { id: 'ASC', statuses: { position: 'ASC' }, lists: { id: 'ASC' }, tags: { id: 'ASC' }, fields: { position: 'ASC' } },
     });
     const counts = await this.tasks
       .createQueryBuilder('t').innerJoin('t.status', 's')
@@ -159,6 +182,56 @@ export class SpacesService {
     this.live.changed();
   }
 
+  private async fieldNameFree(spaceId: number, name: string, exceptId?: number) {
+    const found = await this.fields.findOneBy({ spaceId, name });
+    if (found && found.id !== exceptId) throw new BadRequestException('Field already exists');
+  }
+
+  /** id가 없는 선택지에 새 id를 주고, 이름 중복을 막는다. */
+  private numberOptions(options: OptionDto[], previous: CustomField['options'] = []) {
+    if (new Set(options.map((o) => o.name)).size !== options.length) throw new BadRequestException('Option names must be unique');
+    if (options.some((o) => o.id !== undefined && !previous.some((p) => p.id === o.id))) throw new BadRequestException('Unknown option');
+    let next = Math.max(0, ...previous.map((o) => o.id)) + 1;
+    return options.map((o) => ({ id: o.id ?? next++, name: o.name, color: o.color }));
+  }
+
+  async createField(spaceId: number, dto: FieldDto) {
+    if (!(await this.spaces.existsBy({ id: spaceId }))) throw new NotFoundException();
+    if (dto.options?.length && dto.type !== 'dropdown') throw new BadRequestException('Only dropdowns have options');
+    await this.fieldNameFree(spaceId, dto.name);
+    const position = ((await this.fields.maximum('position', { spaceId })) ?? -1) + 1;
+    const field = await this.fields.save({
+      spaceId, name: dto.name, type: dto.type, position, options: this.numberOptions(dto.options ?? []),
+    });
+    this.live.changed();
+    return field;
+  }
+
+  async updateField(id: number, { position, options, ...dto }: UpdateFieldDto) {
+    const field = await this.fields.findOneBy({ id });
+    if (!field) throw new NotFoundException();
+    if (options && field.type !== 'dropdown') throw new BadRequestException('Only dropdowns have options');
+    if (dto.name) await this.fieldNameFree(field.spaceId, dto.name, id);
+    if (options) {
+      const next = this.numberOptions(options, field.options);
+      const removed = field.options.filter((o) => !next.some((n) => n.id === o.id)).map((o) => String(o.id));
+      if (removed.length) await this.fieldValues.delete({ fieldId: id, value: In(removed) });
+      field.options = next;
+    }
+    await this.fields.save({ ...field, ...dto });
+    if (position !== undefined) {
+      const others = (await this.fields.find({ where: { spaceId: field.spaceId }, order: { position: 'ASC' } })).filter((f) => f.id !== id);
+      for (const [i, { id: fieldId }] of others.toSpliced(position, 0, field).entries()) await this.fields.update(fieldId, { position: i });
+    }
+    this.live.changed();
+  }
+
+  async removeField(id: number) {
+    const { affected } = await this.fields.delete(id);
+    if (!affected) throw new NotFoundException();
+    this.live.changed();
+  }
+
   removeSpace(id: number) {
     return this.removeWithFiles(this.spaces, id, [{ task: { list: { spaceId: id } } }]);
   }
@@ -222,6 +295,15 @@ export class SpacesController {
   removeStatus(@Param('id', ParseIntPipe) id: number, @Query('moveTo', ParseIntPipe) moveTo: number) {
     return this.service.removeStatus(id, moveTo);
   }
+
+  @Post('spaces/:id/fields')
+  createField(@Param('id', ParseIntPipe) id: number, @Body() dto: FieldDto) { return this.service.createField(id, dto); }
+
+  @Patch('fields/:id') @HttpCode(204)
+  updateField(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateFieldDto) { return this.service.updateField(id, dto); }
+
+  @Delete('fields/:id') @HttpCode(204)
+  removeField(@Param('id', ParseIntPipe) id: number) { return this.service.removeField(id); }
 
   @Patch('lists/:id') @HttpCode(204)
   renameList(@Param('id', ParseIntPipe) id: number, @Body() dto: NameDto) {
