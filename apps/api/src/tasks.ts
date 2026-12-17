@@ -16,6 +16,7 @@ import { unlink } from 'node:fs/promises';
 import { In, IsNull, Repository } from 'typeorm';
 import { CurrentUser } from './auth.js';
 import { uploadDir } from './config.js';
+import { matchesText } from './hangul.js';
 import { Activity, Attachment, ChecklistItem, Comment, CustomField, Dependency, FieldValue, Status, Tag, Task, TaskList, User } from './entities.js';
 import { Live } from './live.js';
 import { SpacesService } from './spaces.js';
@@ -23,7 +24,9 @@ import { trim } from './util.js';
 
 const PRIORITIES = ['Urgent', 'High', 'Normal', 'Low'];
 /** 브라우저에서 바로 열어도 스크립트가 실행되지 않는 형식만 inline으로 보낸다. */
-const INLINE_MIME = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+const IMAGE_MIME = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+/** 본문에 바로 보이게 내려 주는 형식. 영상은 브라우저가 구간 요청(Range)으로 재생한다. */
+const INLINE_MIME = [...IMAGE_MIME, 'video/mp4', 'video/webm'];
 
 /** 생략은 허용하지만, 값이 오면(null 포함) 검증한다. */
 const IfPresent = () => ValidateIf((_, value) => value !== undefined);
@@ -75,7 +78,7 @@ class DependencyDto {
 }
 
 class CommentDto {
-  @trim @IsString() @IsNotEmpty() @MaxLength(20_000) body: string;
+  @trim @IsString() @IsNotEmpty() @MaxLength(100_000) body: string;
 }
 
 class ChecklistDto {
@@ -156,7 +159,7 @@ export class TasksService {
       attachmentCount: attachments.length,
       waitingOnIds: waitingOn.map((d) => d.dependsOnId),
       blocked: waitingOn.some(({ dependsOn: t }) => !t.archived && t.status.type !== 'done' && t.status.type !== 'closed'),
-      coverId: attachments.find((a) => INLINE_MIME.includes(a.mime))?.id ?? null,
+      coverId: attachments.find((a) => IMAGE_MIME.includes(a.mime))?.id ?? null,
     };
   }
 
@@ -415,10 +418,11 @@ export class TasksService {
     if (kept.length) await this.fieldValues.insert(kept);
   }
 
-  search(q: string) {
-    return this.tasks.createQueryBuilder('t').select(['t.id', 't.title', 't.statusId', 't.listId'])
-      .where('t.archived = 0 AND INSTR(LOWER(t.title), :q) > 0', { q: q.trim().toLowerCase() })
-      .orderBy('t.id', 'DESC').limit(20).getMany();
+  async search(q: string) {
+    // 자소·초성 검색은 SQL로 표현할 수 없어, 제목만 읽어 여기서 거른다.
+    const all = await this.tasks.createQueryBuilder('t').select(['t.id', 't.title', 't.statusId', 't.listId'])
+      .where('t.archived = 0').orderBy('t.id', 'DESC').getMany();
+    return all.filter((t) => matchesText(t.title, q)).slice(0, 20);
   }
 
   async addDependency(taskId: number, dependsOnId: number, user: User) {

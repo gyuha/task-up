@@ -77,7 +77,7 @@ test('글을 쓰는 동안 남이 옮겨도 글이 남고, 저장한 뒤 따라�
   await editor.fill('옮겨져도 남을 글');
   await other.request.patch(`/api/tasks/${created[0].id}/list`, { data: { listId: target.id } });
   await expect(page.locator('.row')).toHaveCount(0);
-  await expect(editor).toHaveValue('옮겨져도 남을 글');
+  await expect(editor).toHaveText('옮겨져도 남을 글');
   await editor.blur();
   await expect(page.locator('.crumbs')).toContainText('New home');
   await expect(page.getByLabel('Description')).toHaveText('옮겨져도 남을 글');

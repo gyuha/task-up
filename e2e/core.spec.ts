@@ -145,7 +145,7 @@ test('상세 모달의 모든 항목이 저장된다', async ({ page }) => {
   await modal.getByLabel('Task title').fill('상세 이슈 수정');
   await modal.getByLabel('Task title').press('Enter');
   await modal.getByLabel('Description').click();
-  await modal.getByRole('textbox', { name: 'Description' }).fill('참고 https://example.com/doc');
+  await modal.getByRole('textbox', { name: 'Description' }).pressSequentially('참고 https://example.com/doc ');
   await modal.getByLabel('Task title').click();
   await expect(modal.getByRole('link', { name: 'https://example.com/doc' })).toBeVisible();
   await modal.getByLabel('Change status').first().click();

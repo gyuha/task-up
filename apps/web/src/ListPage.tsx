@@ -1,3 +1,4 @@
+import { matchesText } from './hangul';
 import {
   Archive, ArrowUpDown, CircleDashed, Settings2, CalendarDays, ChartGantt, CircleCheck, Layers, List, ListChecks, ListFilter, Plus, SquareChartGantt, SquareKanban, Table2, X,
 } from 'lucide-react';
@@ -69,7 +70,7 @@ function ListContent({ me, listId }: { me: User; listId: number }) {
   const shown = tasks.data.filter((t) => showArchived || !t.archived);
   const visible = shown.filter((t) =>
     t.parentId === null && statuses.some((s) => s.id === t.statusId)
-    && t.title.toLowerCase().includes(query)
+    && matchesText(t.title, query)
     && matches(t, filters));
 
   const setTask = (id: number | null) =>

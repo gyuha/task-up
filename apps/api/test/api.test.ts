@@ -360,4 +360,18 @@ describe('첨부', () => {
     await alice.post('/api/tasks/99999/attachments').attach('file', Buffer.from('x'), 'x.txt').expect(404);
     expect(uploads()).toBe(0);
   });
+
+  it('영상은 본문에 바로 재생되게 내려 주고(구간 요청 포함), 표지로 쓰지 않는다', async () => {
+    const task = await newTask({ title: 'video' });
+    const video = (await alice.post(`/api/tasks/${task.id}/attachments`)
+      .attach('file', Buffer.from('0123456789'), { filename: '시연.mp4', contentType: 'video/mp4' }).expect(201)).body;
+    const shown = await alice.get(`/api/attachments/${video.id}`).expect(200);
+    expect(shown.headers['content-type']).toBe('video/mp4');
+    expect(shown.headers['content-disposition']).toContain('inline');
+    const part = await alice.get(`/api/attachments/${video.id}`).set('Range', 'bytes=2-5').expect(206);
+    expect(part.headers['content-range']).toBe('bytes 2-5/10');
+    const listed = (await alice.get(`/api/lists/${listId}/tasks`)).body.find((t: any) => t.id === task.id);
+    expect(listed).toMatchObject({ attachmentCount: 1, coverId: null });
+    await alice.delete(`/api/tasks/${task.id}`).expect(204);
+  });
 });

@@ -1,3 +1,4 @@
+import { matchesText } from '../hangul';
 import { GripVertical, PanelRight, Search, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { Task } from '../api';
@@ -34,7 +35,7 @@ export function TimelineView() {
   const placed = pack(tasks);
   const lanes = Math.max(0, ...placed.map((p) => p.lane + 1));
   const unscheduled = tasks.filter((t) => !spanOf(t));
-  const backlog = unscheduled.filter((t) => t.title.toLowerCase().includes(query.trim().toLowerCase()));
+  const backlog = unscheduled.filter((t) => matchesText(t.title, query));
   const now = today();
   const starts = days.flatMap((d, i) => (i === 0 || d.endsWith('-01') ? [i] : []));
   const months = starts.map((index, i) => ({ first: days[index], index, length: (starts[i + 1] ?? days.length) - index }));

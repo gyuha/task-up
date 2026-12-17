@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { useMe, useSpaces } from './api';
+import { LightboxHost } from './Lightbox';
 import { ListPage } from './ListPage';
 import { Login } from './Login';
 import { Shell } from './Shell';
@@ -10,12 +11,15 @@ export function App() {
   if (me.isError && me.data === undefined) return <p className="page-message">Cannot reach the server. Start the API and reload.</p>;
   if (!me.data) return <Login />;
   return (
-    <Routes>
-      <Route element={<Shell me={me.data} />}>
-        <Route path="/l/:listId/:view" element={<ListPage me={me.data} />} />
-        <Route path="*" element={<Home />} />
-      </Route>
-    </Routes>
+    <>
+      <Routes>
+        <Route element={<Shell me={me.data} />}>
+          <Route path="/l/:listId/:view" element={<ListPage me={me.data} />} />
+          <Route path="*" element={<Home />} />
+        </Route>
+      </Routes>
+      <LightboxHost />
+    </>
   );
 }
 

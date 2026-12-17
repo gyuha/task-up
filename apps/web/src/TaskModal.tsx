@@ -14,6 +14,9 @@ import { AssigneeField, DateField, PriorityField, StatusField, TagField } from '
 import { ListPicker } from './ListPicker';
 import { useLive, usePlace } from './live';
 import { EditingNote, Viewers } from './Presence';
+import { openLightbox } from './Lightbox';
+import { CommentBody, CommentEditor } from './editor/CommentEditor';
+import { RichEditor } from './editor/RichEditor';
 import { Avatar, StatusIcon, StatusPill, useEscape } from './ui';
 
 /** hold: 아직 답하지 않은 충돌 창이 있어 화면을 옮기면 안 된다. */
@@ -101,7 +104,7 @@ function Detail({ task, change }: { task: TaskDetail; change: (patch: Patch, bas
         })}
       </div>
       <EditingNote taskId={task.id} field="description" />
-      <Description text={task.description} save={(description, base) => change({ description }, { description: base })} />
+      <RichEditor value={task.description} taskId={task.id} save={(description, base) => change({ description }, { description: base })} />
       {!task.parentId && <Subtasks task={task} />}
       <Checklist task={task} />
       <Dependencies task={task} />
@@ -126,30 +129,6 @@ function Title({ text, save }: TextProps) {
         if (title && title !== draft!.base) save(title, draft!.base);
         setDraft(null);
       }}
-    />
-  );
-}
-
-const URL_PATTERN = /(https?:\/\/[^\s<>"]+)/g;
-const linkify = (text: string) =>
-  text.split(URL_PATTERN).map((part, i) =>
-    i % 2 ? <a key={i} href={part} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>{part}</a> : part);
-
-function Description({ text, save }: TextProps) {
-  const [base, setBase] = useState<string | null>(null);
-  usePlace('editing', base === null ? null : 'description');
-  const edit = () => setBase(text);
-  if (base === null) {
-    return (
-      <div className="description" role="button" tabIndex={0} aria-label="Description" onClick={edit} onKeyDown={(e) => { if (e.key === 'Enter') edit(); }}>
-        {text ? linkify(text) : <span className="muted">Add description</span>}
-      </div>
-    );
-  }
-  return (
-    <textarea
-      className="description" autoFocus aria-label="Description" defaultValue={base} maxLength={100_000}
-      onBlur={(e) => { setBase(null); if (e.target.value !== base) save(e.target.value, base); }}
     />
   );
 }
@@ -209,6 +188,8 @@ function Checklist({ task }: { task: TaskDetail }) {
 
 const fileSize = (n: number) => (n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 ** 2).toFixed(1)} MB`);
 
+const isImage = (mime: string) => /^image\/(png|jpeg|gif|webp)$/.test(mime);
+
 function Attachments({ task }: { task: TaskDetail }) {
   const send = useSend();
   const upload = async (files: File[]) => {
@@ -224,8 +205,11 @@ function Attachments({ task }: { task: TaskDetail }) {
       <div className="files">
         {task.attachments.map((a) => (
           <div key={a.id} className="file">
-            <a href={`/api/attachments/${a.id}`} target="_blank" rel="noreferrer">
-              {/^image\/(png|jpeg|gif|webp)$/.test(a.mime) ? <img src={`/api/attachments/${a.id}`} alt={a.name} /> : <span className="file-icon"><Paperclip size={22} /></span>}
+            <a
+              href={`/api/attachments/${a.id}`} target="_blank" rel="noreferrer"
+              onClick={(e) => { if (isImage(a.mime)) { e.preventDefault(); openLightbox(`/api/attachments/${a.id}`, a.name); } }}
+            >
+              {isImage(a.mime) ? <img src={`/api/attachments/${a.id}`} alt={a.name} /> : <span className="file-icon"><Paperclip size={22} /></span>}
               <span className="ellipsis" title={a.name}>{a.name}</span>
             </a>
             <span className="muted">{fileSize(a.size)}</span>
@@ -276,14 +260,14 @@ function Feed({ task }: { task: TaskDetail }) {
   const send = useSend();
   const [body, setBody] = useState('');
   const [editingId, setEditingId] = useState<number | null>(null);
-  usePlace('editing', body.trim() || editingId !== null ? 'comment' : null);
+  usePlace('editing', body || editingId !== null ? 'comment' : null);
   const items = [
     ...task.activities.map((a) => ({ kind: 'activity' as const, ...a })),
     ...task.comments.map((c) => ({ kind: 'comment' as const, ...c })),
   ].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const post = async () => {
-    if (!body.trim() || send.isPending) return;
-    await send.mutateAsync(['POST', `tasks/${task.id}/comments`, { body: body.trim() }]).then(() => setBody(''), () => {});
+    if (!body || send.isPending) return;
+    await send.mutateAsync(['POST', `tasks/${task.id}/comments`, { body }]).then(() => setBody(''), () => {});
   };
   return (
     <aside className="feed" aria-label="Comments">
@@ -307,8 +291,8 @@ function Feed({ task }: { task: TaskDetail }) {
                     <div className="grow">
                       <div><b>{user.name}</b> <time>{time}</time>{item.editedAt && <span className="muted"> (edited)</span>}</div>
                       {editingId === item.id
-                        ? <EditComment body={item.body} close={() => setEditingId(null)} save={(text) => send.mutateAsync(['PATCH', `comments/${item.id}`, { body: text }])} />
-                        : <p>{linkify(item.body)}</p>}
+                        ? <EditComment taskId={task.id} body={item.body} close={() => setEditingId(null)} save={(text) => send.mutateAsync(['PATCH', `comments/${item.id}`, { body: text }])} />
+                        : <CommentBody body={item.body} taskId={task.id} />}
                     </div>
                     {user.id === me.id && editingId !== item.id && (
                       <>
@@ -325,31 +309,28 @@ function Feed({ task }: { task: TaskDetail }) {
       </div>
       <EditingNote taskId={task.id} field="comment" />
       <form className="composer" onSubmit={(e) => { e.preventDefault(); void post(); }}>
-        <textarea
-          aria-label="Write a comment" placeholder="Write a comment" maxLength={20_000} value={body} onChange={(e) => setBody(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void post(); } }}
-        />
-        <div><span className="muted">⌘↵ to send</span><button className="btn primary" aria-label="Send comment" disabled={!body.trim()}><SendHorizontal size={14} /></button></div>
+        <CommentEditor label="Write a comment" placeholder="Write a comment" taskId={task.id} value={body} onChange={setBody} onSubmit={() => void post()} />
+        <div><span className="muted">⌘↵ to send</span><button className="btn primary" aria-label="Send comment" disabled={!body}><SendHorizontal size={14} /></button></div>
       </form>
     </aside>
   );
 }
 
-function EditComment({ body, close, save }: { body: string; close: () => void; save: (body: string) => Promise<unknown> }) {
+function EditComment({ taskId, body, close, save }: { taskId: number; body: string; close: () => void; save: (body: string) => Promise<unknown> }) {
   const [text, setText] = useState(body);
+  const [changed, setChanged] = useState(false);
   useEscape(close);
   const submit = () => {
-    if (!text.trim()) return;
-    if (text.trim() === body) close();
-    else void save(text.trim()).then(close, () => {}); // 실패하면 글을 남겨 둔다.
+    if (!text) return;
+    if (!changed) close();
+    else void save(text).then(close, () => {}); // 실패하면 글을 남겨 둔다.
   };
   return (
     <form className="edit-comment" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-      <textarea
-        className="input" autoFocus aria-label="Edit comment" rows={3} maxLength={20_000} value={text} onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); submit(); } }}
-      />
-      <div className="create-actions"><button type="button" className="btn" onClick={close}>Cancel</button><button className="btn primary" disabled={!text.trim()}>Save</button></div>
+      <div className="comment-edit-box">
+        <CommentEditor label="Edit comment" taskId={taskId} value={text} onChange={(v) => { setText(v); setChanged(true); }} onSubmit={submit} autoFocus />
+      </div>
+      <div className="create-actions"><button type="button" className="btn" onClick={close}>Cancel</button><button className="btn primary" disabled={!text}>Save</button></div>
     </form>
   );
 }

@@ -61,7 +61,7 @@ test('입력 중에 남이 바꿔도 글이 남고, 저장할 때 어느 쪽을 
   const reread = page.waitForResponse((r) => /\/api\/tasks\/\d+$/.test(r.url()) && r.request().method() === 'GET');
   await other.getByLabel('Task title').focus();
   await (await reread).finished();
-  await expect(mine).toHaveValue('내가 쓰는 글');
+  await expect(mine).toHaveText('내가 쓰는 글');
 
   await page.getByLabel('Task title').focus();
   const choice = dialog(page, 'Someone else changed this description');

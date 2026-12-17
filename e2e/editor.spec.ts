@@ -1,0 +1,395 @@
+import { expect, test, type Page } from '@playwright/test';
+import { openList } from './helpers';
+
+const editorOf = (page: Page) => page.getByRole('textbox', { name: 'Description' });
+const menu = (page: Page) => page.getByRole('listbox', { name: 'Blocks' });
+
+/** 새 줄에서 `/`를 쳐 메뉴를 열고 항목을 고른다. */
+async function slash(page: Page, query: string, title: string) {
+  await page.keyboard.press('Enter');
+  await page.keyboard.type(`/${query}`);
+  await menu(page).getByRole('option', { name: title, exact: true }).click();
+}
+
+test('/ 메뉴가 구역별 블록을 보여 주고, 검색으로 좁히며, Escape는 메뉴만 닫는다', async ({ page }) => {
+  await openList(page, 'list', [{ title: '편집기' }]);
+  await page.getByText('편집기').click();
+  await editorOf(page).click();
+  await page.keyboard.type('/');
+  await expect(menu(page).getByRole('heading')).toHaveText(['Suggestions', 'Text']);
+  for (const title of ['Checklist', 'Columns', 'Banners', 'Toggle list', 'Button', 'Image', 'File', 'Normal text', 'Heading 1', 'Heading 2', 'Heading 3', 'Bulleted list', 'Numbered list', 'Quote', 'Code block', 'Divider'])
+    await expect(menu(page).getByRole('option', { name: title, exact: true })).toBeVisible();
+  await page.keyboard.type('head');
+  await expect(menu(page).getByRole('option')).toHaveText(['H₁Heading 1', 'H₂Heading 2', 'H₃Heading 3']);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Escape');
+  await expect(menu(page)).toHaveCount(0);
+  await expect(page.locator('.task-modal')).toBeVisible();
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.type('/head');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('둘째 제목');
+  await expect(editorOf(page).locator('h2')).toHaveText('둘째 제목');
+});
+
+test('모든 서식 블록을 넣고 저장하면 새로고침 뒤에도 그대로다', async ({ page }) => {
+  const { saved } = await openList(page, 'list', [{ title: '블록' }]);
+  await page.getByText('블록').click();
+  const ed = editorOf(page);
+  await ed.click();
+  await page.keyboard.type('/head');
+  await menu(page).getByRole('option', { name: 'Heading 1' }).click();
+  await page.keyboard.type('제목');
+  await slash(page, 'bullet', 'Bulleted list');
+  await page.keyboard.type('하나');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await slash(page, 'numbered', 'Numbered list');
+  await page.keyboard.type('첫째');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await slash(page, 'check', 'Checklist');
+  await page.keyboard.type('할 일');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await slash(page, 'quote', 'Quote');
+  await page.keyboard.type('인용문');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await slash(page, 'divider', 'Divider');
+  await slash(page, 'code', 'Code block');
+  await page.keyboard.type('const a = 1;');
+  await page.keyboard.press('ArrowDown');
+  await slash(page, 'banner', 'Banners');
+  await page.getByRole('listbox', { name: 'Banners' }).getByRole('option', { name: 'Red banner', exact: true }).click();
+  await page.keyboard.type('안내');
+  await expect(ed.locator('.banner[data-color="red"][data-strong="false"]')).toContainText('안내');
+  await ed.locator('.banner-kind').click();
+  await expect(ed.locator('.banner[data-color="orange"]')).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await slash(page, 'toggle', 'Toggle list');
+  await page.keyboard.type('접는 제목');
+  await slash(page, 'column', 'Columns');
+  await page.getByRole('listbox', { name: 'Columns' }).getByRole('option', { name: '2 Columns', exact: true }).click();
+  await page.keyboard.type('왼쪽');
+  await ed.locator('.column').nth(1).click();
+  await page.keyboard.type('오른쪽');
+
+  await expect(ed.locator('h1')).toHaveText('제목');
+  await expect(ed.locator('ul:not([data-type]) li')).toHaveText('하나');
+  await expect(ed.locator('ol li')).toHaveText('첫째');
+  await expect(ed.locator('ul[data-type="taskList"] li > div')).toHaveText('할 일');
+  await expect(ed.locator('blockquote')).toHaveText('인용문');
+  await expect(ed.locator('hr')).toHaveCount(1);
+  await expect(ed.locator('pre code')).toHaveText('const a = 1;');
+  await expect(ed.locator('[data-type="details"]')).toHaveCount(1);
+  await expect(ed.locator('.column')).toHaveText(['왼쪽', '오른쪽']);
+
+  await page.getByLabel('Task title').click(); // 포커스를 옮기면 저장된다.
+  await expect.poll(async () => (await saved('블록')).hasDescription).toBe(true);
+  await page.reload();
+  await expect(ed.locator('h1')).toHaveText('제목');
+  await expect(ed.locator('ol li')).toHaveText('첫째');
+  await expect(ed.locator('ul[data-type="taskList"] li > div')).toHaveText('할 일');
+  await expect(ed.locator('.banner[data-color="orange"]')).toContainText('안내');
+  await expect(ed.locator('.column')).toHaveText(['왼쪽', '오른쪽']);
+  await expect(ed.locator('pre code')).toHaveText('const a = 1;');
+});
+
+test('선택한 글에 서식을 입히고, 버튼과 링크를 넣는다', async ({ page }) => {
+  await openList(page, 'list', [{ title: '서식', description: '예전 글 https://example.com/old' }]);
+  await page.getByText('서식').click();
+  const ed = editorOf(page);
+  await expect(ed.getByRole('link', { name: 'https://example.com/old' })).toBeVisible(); // 일반 텍스트 설명도 읽힌다.
+  await ed.click();
+  await page.keyboard.press('ControlOrMeta+ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('굵게 보일 글');
+  for (let i = 0; i < 7; i++) await page.keyboard.press('Shift+ArrowLeft');
+  const bold = page.getByRole('button', { name: 'Bold' });
+  await expect(bold).toBeVisible();
+  await bold.click();
+  await page.getByRole('button', { name: 'Italic' }).click();
+  await expect(ed.locator('strong em')).toHaveText('굵게 보일 글');
+
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('/button');
+  const answers = ['눌러 보기', 'https://example.com/go'];
+  page.on('dialog', (d) => void d.accept(answers.shift()));
+  await menu(page).getByRole('option', { name: 'Button', exact: true }).click();
+  await expect(ed.locator('.editor-button')).toHaveText('눌러 보기');
+  await expect(ed.locator('.editor-button')).toHaveCount(1);
+});
+
+test('이미지와 파일을 올려 본문에 넣는다', async ({ page }) => {
+  const { saved } = await openList(page, 'list', [{ title: '첨부 본문' }]);
+  await page.getByText('첨부 본문').click();
+  await editorOf(page).click();
+  await page.keyboard.type('/image');
+  const chooser = page.waitForEvent('filechooser');
+  await menu(page).getByRole('option', { name: 'Image', exact: true }).click();
+  await (await chooser).setFiles({
+    name: '도면.png', mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'),
+  });
+  await expect(editorOf(page).locator('img')).toHaveAttribute('src', /^\/api\/attachments\/\d+$/);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('/file');
+  const chooser2 = page.waitForEvent('filechooser');
+  await menu(page).getByRole('option', { name: 'File', exact: true }).click();
+  await (await chooser2).setFiles({ name: '메모.txt', mimeType: 'text/plain', buffer: Buffer.from('안녕') });
+  await expect(editorOf(page).getByRole('link', { name: '메모.txt' })).toBeVisible();
+  await page.getByLabel('Task title').click();
+  await expect.poll(async () => (await saved('첨부 본문')).attachmentCount).toBe(2);
+  await page.reload();
+  await expect(editorOf(page).locator('img')).toBeVisible();
+  await expect(editorOf(page).getByRole('link', { name: '메모.txt' })).toBeVisible();
+});
+
+test('Columns는 2~4단을 고를 수 있다', async ({ page }) => {
+  await openList(page, 'list', [{ title: '단' }]);
+  await page.getByText('단', { exact: true }).click();
+  await editorOf(page).click();
+  await page.keyboard.type('/column');
+  await menu(page).getByRole('option', { name: 'Columns', exact: true }).click();
+  await expect(page.getByRole('listbox', { name: 'Columns' }).getByRole('option')).toHaveText(['▥2 Columns', '▥3 Columns', '▥4 Columns']);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(editorOf(page).locator('.column')).toHaveCount(4);
+  await page.keyboard.type('첫 단');
+  await expect(editorOf(page).locator('.column').first()).toHaveText('첫 단');
+});
+
+test('2~4단 모두 본문 폭 안에 들어가고 단 너비가 같다', async ({ page }) => {
+  await openList(page, 'list', [{ title: '폭' }]);
+  await page.getByText('폭', { exact: true }).click();
+  const ed = editorOf(page);
+  await ed.click();
+  for (const count of [2, 3, 4]) {
+    await page.keyboard.type('/column');
+    await menu(page).getByRole('option', { name: 'Columns', exact: true }).click();
+    await page.getByRole('listbox', { name: 'Columns' }).getByRole('option', { name: `${count} Columns`, exact: true }).click();
+    await page.keyboard.type('가나다라마바사아자차카타파하 '.repeat(4));
+    await page.keyboard.press('ControlOrMeta+ArrowDown');
+    await page.keyboard.press('ControlOrMeta+ArrowDown');
+  }
+  const outer = (await ed.boundingBox())!;
+  const groups = await ed.locator('.columns').all();
+  expect(groups).toHaveLength(3);
+  for (const [i, group] of groups.entries()) {
+    const boxes = await Promise.all((await group.locator(':scope > .column').all()).map((c) => c.boundingBox()));
+    expect(boxes).toHaveLength(i + 2);
+    for (const b of boxes) expect(b!.x + b!.width).toBeLessThanOrEqual(outer.x + outer.width + 1);
+    expect(Math.abs(boxes[0]!.width - boxes.at(-1)!.width)).toBeLessThanOrEqual(1);
+  }
+});
+
+test('@로 사람과 태스크를 연결하고, 태스크 링크를 누르면 그 태스크가 열린다', async ({ page }) => {
+  const { saved } = await openList(page, 'list', [{ title: '본문 쓰는 중' }, { title: '연결될 태스크' }, { title: '연결될 다른 일' }]);
+  await page.getByText('본문 쓰는 중').click();
+  const ed = editorOf(page);
+  await ed.click();
+  await page.keyboard.type('@');
+  const mention = page.getByRole('listbox', { name: 'Mention' });
+  await expect(mention.getByRole('tab')).toHaveText(['All', 'Tasks', 'People']);
+  await expect(mention.getByRole('heading')).toHaveText(['People', 'Tasks']);
+  await mention.getByRole('tab', { name: 'People' }).click();
+  await expect(mention.getByRole('heading')).toHaveText(['People']);
+  await mention.getByRole('tab', { name: 'All' }).click();
+  await page.keyboard.type('연결될 태');
+  await expect(mention.getByRole('option')).toHaveText(['▢연결될 태스크']);
+  await page.keyboard.press('Enter');
+  await expect(ed.locator('.mention-task')).toHaveText('연결될 태스크');
+
+  await page.keyboard.type('@');
+  await mention.getByRole('tab', { name: 'People' }).click();
+  await mention.getByRole('option').first().click();
+  await expect(ed.locator('.mention-user')).toHaveText(/^@.+/);
+
+  await page.getByLabel('Task title').click();
+  await expect.poll(async () => (await saved('본문 쓰는 중')).hasDescription).toBe(true);
+  await page.reload();
+  await expect(ed.locator('.mention-task')).toHaveText('연결될 태스크');
+  await ed.locator('.mention-task').click();
+  await expect(page.getByLabel('Task title')).toHaveValue('연결될 태스크');
+  await expect(page).toHaveURL(/task=\d+/);
+});
+
+test('자소·초성으로 목록, 전역 검색, @ 멘션을 찾는다', async ({ page }) => {
+  await openList(page, 'list', [{ title: '스마트 스토어 설정' }, { title: '결제 오류' }, { title: '화면 개선' }]);
+  const titles = page.locator('.row .title');
+  const search = page.getByLabel('Search tasks');
+  await search.fill('ㅅㅁㅌ');
+  await expect(titles).toHaveText(['스마트 스토어 설정']);
+  await search.fill('스ㅁ');
+  await expect(titles).toHaveText(['스마트 스토어 설정']);
+  await search.fill('ㄱㅈ');
+  await expect(titles).toHaveText(['결제 오류']);
+  await search.fill('');
+
+  await page.getByText('화면 개선').click();
+  await editorOf(page).click();
+  await page.keyboard.type('@ㅅㅁㅌ');
+  await expect(menu(page).first()).toBeHidden(); // 슬래시 메뉴는 아님
+  const mention = page.getByRole('listbox', { name: 'Mention' });
+  await expect(mention.getByRole('option')).toHaveText(['▢스마트 스토어 설정']);
+});
+
+test('댓글도 같은 편집기로 쓰고, 보내고, 고친다', async ({ page }) => {
+  await openList(page, 'list', [{ title: '댓글 편집기' }, { title: '가리킬 일' }]);
+  await page.getByText('댓글 편집기').click();
+  const box = page.getByRole('textbox', { name: 'Write a comment' });
+  const send = page.getByRole('button', { name: 'Send comment' });
+  await expect(send).toBeDisabled();
+  await box.click();
+  await page.keyboard.type('  ');
+  await expect(send).toBeDisabled(); // 공백만 있으면 못 보낸다.
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Backspace');
+
+  await page.keyboard.type('/head');
+  await menu(page).getByRole('option', { name: 'Heading 2' }).click();
+  await page.keyboard.type('결론');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('/bullet');
+  await menu(page).getByRole('option', { name: 'Bulleted list' }).click();
+  await page.keyboard.type('항목 ');
+  await page.keyboard.type('@가리킬');
+  await page.getByRole('listbox', { name: 'Mention' }).getByRole('option').first().click();
+  await expect(box.locator('.mention-task')).toHaveText('가리킬 일');
+  await page.keyboard.press('ControlOrMeta+Enter');
+
+  const comment = page.locator('.comment').first();
+  await expect(comment.locator('h2')).toHaveText('결론');
+  await expect(comment.locator('ul li')).toContainText('항목');
+  await expect(comment.locator('.mention-task')).toHaveText('가리킬 일');
+  await expect(box.locator('h2')).toHaveCount(0); // 보낸 뒤 입력칸은 비워진다.
+  await expect(send).toBeDisabled();
+
+  await page.reload();
+  await expect(page.locator('.comment').first().locator('h2')).toHaveText('결론');
+
+  await page.getByRole('button', { name: 'Edit comment' }).click();
+  const edit = page.getByRole('textbox', { name: 'Edit comment' });
+  await expect(edit.locator('h2')).toHaveText('결론');
+  await edit.locator('h2').click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' 수정');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.locator('.comment').first().locator('h2')).toHaveText('결론 수정');
+  await expect(page.locator('.comment').first()).toContainText('(edited)');
+
+  await page.locator('.comment').first().locator('.mention-task').click();
+  await expect(page.getByLabel('Task title')).toHaveValue('가리킬 일');
+});
+
+test('배너는 진한 색 8가지와 옅은 색 8가지를 고른다', async ({ page }) => {
+  await openList(page, 'list', [{ title: '배너' }]);
+  await page.getByText('배너', { exact: true }).click();
+  const ed = editorOf(page);
+  await ed.click();
+  await page.keyboard.type('/banner');
+  await menu(page).getByRole('option', { name: 'Banners', exact: true }).click();
+  const colors = page.getByRole('listbox', { name: 'Banners' }).getByRole('option');
+  await expect(colors).toHaveCount(16);
+  await expect(colors.first()).toHaveText('■Strong red banner');
+  await expect(colors.nth(8)).toHaveText('■Red banner');
+  await colors.nth(4).click(); // Strong Purple
+  await page.keyboard.type('보라');
+  const box = ed.locator('.banner[data-color="purple"][data-strong="true"]');
+  await expect(box).toContainText('보라');
+  expect(await box.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(107, 79, 224)');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('/banner');
+  await menu(page).getByRole('option', { name: 'Banners', exact: true }).click();
+  await page.getByRole('listbox', { name: 'Banners' }).getByRole('option', { name: 'Green banner', exact: true }).click();
+  expect(await ed.locator('.banner[data-color="green"][data-strong="false"]').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(226, 245, 234)');
+});
+
+/** 파일을 끌어다 놓는 동작을 흉내 낸다. */
+async function dropFiles(page: Page, files: { name: string; type: string; text: string }[]) {
+  await editorOf(page).evaluate((el, list) => {
+    const data = new DataTransfer();
+    for (const f of list) data.items.add(new File([f.text], f.name, { type: f.type }));
+    const box = el.getBoundingClientRect();
+    const init = { dataTransfer: data, bubbles: true, cancelable: true, clientX: box.left + 20, clientY: box.top + 20 };
+    el.dispatchEvent(new DragEvent('dragover', init));
+    el.dispatchEvent(new DragEvent('drop', init));
+  }, files);
+}
+
+test('이미지·영상·파일을 끌어다 놓으면 올려서 본문에 보여 준다', async ({ page }) => {
+  const { saved } = await openList(page, 'list', [{ title: '끌어 놓기' }]);
+  await page.getByText('끌어 놓기').click();
+  const ed = editorOf(page);
+  await ed.click();
+  await page.keyboard.type('앞글');
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64').toString('binary');
+  await dropFiles(page, [
+    { name: '도면.png', type: 'image/png', text: png },
+    { name: '시연.mp4', type: 'video/mp4', text: '0123456789' },
+    { name: '메모.txt', type: 'text/plain', text: '안녕' },
+  ]);
+  await expect(ed.locator('img')).toHaveAttribute('src', /^\/api\/attachments\/\d+$/);
+  await expect(ed.locator('video')).toHaveAttribute('src', /^\/api\/attachments\/\d+$/);
+  await expect(ed.getByRole('link', { name: '메모.txt' })).toBeVisible();
+  await expect(ed).toContainText(/앞.*글/);
+  const src = await ed.locator('video').getAttribute('src');
+  const served = await page.request.get(src!);
+  expect(served.headers()['content-type']).toBe('video/mp4');
+
+  await page.getByLabel('Task title').click();
+  await expect.poll(async () => (await saved('끌어 놓기')).attachmentCount).toBe(3);
+  await page.reload();
+  await expect(ed.locator('img')).toBeVisible();
+  await expect(ed.locator('video')).toHaveCount(1);
+  await expect(ed.getByRole('link', { name: '메모.txt' })).toBeVisible();
+});
+
+test('이미지를 누르면 새 창이 아니라 현재 화면 위 전체 화면으로 보이고, Esc와 배경 클릭으로 닫힌다', async ({ page, context }) => {
+  await openList(page, 'list', [{ title: '크게 보기' }]);
+  await page.getByText('크게 보기').click();
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+  await page.getByLabel('Attach file').setInputFiles({ name: '도면.png', mimeType: 'image/png', buffer: png });
+  const thumb = page.locator('.file img');
+  await expect(thumb).toBeVisible();
+  const viewer = page.getByRole('dialog', { name: '도면.png' });
+  const pages = context.pages().length;
+
+  await thumb.click();
+  await expect(viewer).toBeVisible();
+  expect(context.pages().length).toBe(pages); // 새 창이 열리지 않는다.
+  const box = (await viewer.boundingBox())!;
+  expect(box.width).toBeGreaterThanOrEqual(page.viewportSize()!.width - 1);
+  expect(await viewer.evaluate((el) => getComputedStyle(el).backgroundColor)).toMatch(/rgba\(0, 0, 0, 0\.7/);
+  await viewer.getByRole('img').click(); // 이미지를 눌러도 닫히지 않는다.
+  await expect(viewer).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(viewer).toHaveCount(0);
+  await expect(page.locator('.task-modal')).toBeVisible(); // 모달은 남는다.
+
+  await thumb.click();
+  await viewer.click({ position: { x: 5, y: 5 } });
+  await expect(viewer).toHaveCount(0);
+
+  // 본문 이미지는 편집 중 더블클릭, 올라간 댓글에서는 한 번 눌러 연다.
+  await page.getByRole('textbox', { name: 'Description' }).click();
+  await page.keyboard.type('/image');
+  const chooser = page.waitForEvent('filechooser');
+  await menu(page).getByRole('option', { name: 'Image', exact: true }).click();
+  await (await chooser).setFiles({ name: '본문.png', mimeType: 'image/png', buffer: png });
+  await editorOf(page).locator('img').dblclick();
+  await expect(page.getByRole('dialog', { name: '본문.png' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: '본문.png' })).toHaveCount(0);
+});

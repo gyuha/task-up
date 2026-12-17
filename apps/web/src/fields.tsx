@@ -1,3 +1,4 @@
+import { matchesText } from './hangul';
 import { CalendarDays, CalendarPlus, Check, ChevronDown, ChevronUp, Flag, Plus, Tag as TagIcon, UserRoundPlus, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useSend, type Patch, type TaskFields } from './api';
@@ -104,7 +105,7 @@ export function TagField({ value, onChange, className, empty }: FieldProps<'tagI
   const send = useSend();
   const [name, setName] = useState('');
   const selected = space.tags.filter((t) => value.tagIds.includes(t.id));
-  const shown = space.tags.filter((t) => t.name.toLowerCase().includes(name.trim().toLowerCase()));
+  const shown = space.tags.filter((t) => matchesText(t.name, name));
   const canCreate = name.trim() !== '' && !space.tags.some((t) => t.name === name.trim());
   const create = async () => {
     const tag = await send.mutateAsync(['POST', `spaces/${space.id}/tags`, {
