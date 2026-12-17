@@ -58,7 +58,7 @@ export function Shell({ me }: { me: Account }) {
       <div className="frame">
         {inSettings ? <SettingsNav me={me} /> : <aside className="sidebar">
           <div className="sidebar-head">
-            Home
+            Space
             <button className="btn icon" aria-label="New Space" title="New Space" onClick={newSpace}><Plus size={16} /></button>
           </div>
           <div className="sidebar-section">Spaces</div>
