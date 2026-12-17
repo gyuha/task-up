@@ -387,9 +387,93 @@ test('이미지를 누르면 새 창이 아니라 현재 화면 위 전체 화�
   await page.keyboard.type('/image');
   const chooser = page.waitForEvent('filechooser');
   await menu(page).getByRole('option', { name: 'Image', exact: true }).click();
-  await (await chooser).setFiles({ name: '본문.png', mimeType: 'image/png', buffer: png });
+  await (await chooser).setFiles({ name: '본문.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAMgAAABkCAIAAABM5OhcAAABG0lEQVR4nO3SQQkAIADAQOMY0bCGsYRDkIMLsMfGXBuuG88L+JKxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLxAECev4+tKlsZQAAAABJRU5ErkJggg==', 'base64') });
   await editorOf(page).locator('img').dblclick();
   await expect(page.getByRole('dialog', { name: '본문.png' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: '본문.png' })).toHaveCount(0);
+});
+
+test('본문 이미지는 모서리를 끌어 크기를 바꾸고, 비율과 크기가 저장된다', async ({ page }) => {
+  await openList(page, 'list', [{ title: '크기 조절' }]);
+  await page.getByText('크기 조절').click();
+  const ed = editorOf(page);
+  await ed.click();
+  await page.keyboard.type('/image');
+  const chooser = page.waitForEvent('filechooser');
+  await menu(page).getByRole('option', { name: 'Image', exact: true }).click();
+  await (await chooser).setFiles({ name: '큰그림.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAMgAAABkCAIAAABM5OhcAAABG0lEQVR4nO3SQQkAIADAQOMY0bCGsYRDkIMLsMfGXBuuG88L+JKxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLhLFIGIuEsUgYi4SxSBiLxAECev4+tKlsZQAAAABJRU5ErkJggg==', 'base64') });
+  const img = ed.locator('img');
+  await expect(img).toBeVisible();
+  await page.keyboard.type('뒷글'); // 이미지 선택을 푼다.
+  await expect(ed.locator('[data-resize-handle]').first()).toBeHidden();
+  await img.click();
+  const handle = ed.locator('[data-resize-handle="bottom-right"]');
+  await expect(handle).toBeVisible();
+  const before = (await img.boundingBox())!;
+  const grip = (await handle.boundingBox())!;
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + 120, grip.y + 60, { steps: 6 });
+  await page.mouse.up();
+  const after = (await img.boundingBox())!;
+  expect(after.width).toBeGreaterThan(before.width + 50);
+  expect(Math.abs(after.width / after.height - before.width / before.height)).toBeLessThan(0.05); // 비율 유지
+
+  await page.getByLabel('Task title').click();
+  await page.reload();
+  const reloaded = (await ed.locator('img').boundingBox())!;
+  expect(Math.abs(reloaded.width - after.width)).toBeLessThanOrEqual(2);
+  await expect(ed.locator('[data-resize-handle]').first()).toBeHidden();
+});
+
+test('글을 고르면 목록·글 종류·색·서식·정렬·링크·더보기 도구가 뜨고, Comment는 선택한 글을 댓글에 인용한다', async ({ page }) => {
+  await openList(page, 'list', [{ title: '선택 메뉴' }]);
+  await page.getByText('선택 메뉴').click();
+  const ed = editorOf(page);
+  await ed.click();
+  await page.keyboard.type('첫 줄 글');
+  // 맨 끝의 빈 단락까지 잡히지 않게, 글자 수만큼만 왼쪽으로 고른다.
+  await ed.press('ArrowLeft'); await page.keyboard.press('ArrowRight');
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Shift+ArrowLeft');
+  const bar = page.locator('.bubble');
+  await expect(bar).toBeVisible();
+  for (const name of ['Comment on selection', 'List', 'Text style', 'Text color', 'Bold', 'Italic', 'Underline', 'Strikethrough', 'Inline code', 'Align', 'Link', 'More'])
+    await expect(bar.getByRole('button', { name, exact: true })).toBeVisible();
+  await expect(bar.getByText('Improve')).toHaveCount(0); // AI와 Task 만들기는 넣지 않는다.
+
+  await bar.getByRole('button', { name: 'Text style' }).click();
+  await page.getByRole('menuitem', { name: 'Heading 2' }).click();
+  await expect(ed.locator('h2')).toHaveText('첫 줄 글');
+  await expect(bar.getByRole('button', { name: 'Text style' })).toHaveText('Heading 2');
+
+  await bar.getByRole('button', { name: 'Text style' }).click();
+  await page.getByRole('menuitem', { name: 'Normal text' }).click();
+  await bar.getByRole('button', { name: 'List' }).click();
+  await page.getByRole('menuitem', { name: 'Numbered list' }).click();
+  await expect(ed.locator('ol li')).toHaveText('첫 줄 글');
+
+  await bar.getByRole('button', { name: 'Text color' }).click();
+  await page.getByRole('button', { name: 'Red text' }).click();
+  expect(await ed.locator('ol li span').first().evaluate((el) => getComputedStyle(el).color)).toBe('rgb(217, 83, 79)');
+  await bar.getByRole('button', { name: 'Text color' }).click();
+  await page.getByRole('button', { name: 'Blue background' }).click();
+  expect(await ed.locator('ol li span').first().evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(219, 234, 254)');
+
+  await bar.getByRole('button', { name: 'Bold' }).click();
+  await expect(bar.getByRole('button', { name: 'Bold' })).toHaveAttribute('aria-pressed', 'true');
+  await bar.getByRole('button', { name: 'Align' }).click();
+  await page.getByRole('menuitem', { name: 'Align center' }).click();
+  await expect(ed.locator('ol li p')).toHaveCSS('text-align', 'center');
+
+  await bar.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('menuitem', { name: 'Clear formatting' }).click();
+  await expect(ed.locator('ol')).toHaveCount(0);
+  await expect(ed.locator('strong, [style*="color"]')).toHaveCount(0);
+
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Shift+ArrowLeft');
+  await bar.getByRole('button', { name: 'Comment on selection' }).click();
+  const composer = page.getByRole('textbox', { name: 'Write a comment' });
+  await expect(composer.locator('blockquote')).toHaveText('첫 줄 글');
+  await expect(page.getByRole('button', { name: 'Send comment' })).toBeEnabled();
 });

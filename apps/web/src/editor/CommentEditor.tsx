@@ -1,7 +1,7 @@
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import { BubbleMenu } from '@tiptap/react/menus';
 import { useEffect, useRef } from 'react';
-import { Marks } from './RichEditor';
+import { SelectionMenu } from './SelectionMenu';
 import { parseDescription } from './richText';
 import { useEditorExtensions } from './useEditorExtensions';
 
@@ -38,6 +38,7 @@ export function CommentEditor({ value, onChange, onSubmit, taskId, label, placeh
     if (editor && value !== emitted.current) {
       emitted.current = value;
       editor.commands.setContent(parseDescription(value), { emitUpdate: false });
+      if (value) editor.commands.focus('end'); // 인용이 붙으면 바로 이어 쓰게 한다.
     }
   }, [editor, value]);
   if (!editor) return null;
@@ -45,7 +46,7 @@ export function CommentEditor({ value, onChange, onSubmit, taskId, label, placeh
     <>
       <EditorContent editor={editor} />
       <BubbleMenu editor={editor} className="bubble" options={{ placement: 'top' }} shouldShow={({ editor: e, state }) => e.isEditable && !state.selection.empty && !e.isActive('image')}>
-        <Marks editor={editor} />
+        <SelectionMenu editor={editor} />
       </BubbleMenu>
     </>
   );

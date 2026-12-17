@@ -1,7 +1,7 @@
 import {
   Archive, ArchiveRestore, Calendar, ChevronDown, ChevronUp, CircleDot, Flag, FolderInput, ListChecks, Paperclip, Pencil, Plus, SendHorizontal, Tag, Trash2, UserRound, X,
 } from 'lucide-react';
-import { useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { useIsMutating } from '@tanstack/react-query';
 import { createPortal } from 'react-dom';
 import { Navigate, useParams } from 'react-router-dom';
@@ -15,6 +15,8 @@ import { ListPicker } from './ListPicker';
 import { useLive, usePlace } from './live';
 import { EditingNote, Viewers } from './Presence';
 import { openLightbox } from './Lightbox';
+import { onQuoteComment } from './quoteComment';
+import { parseDescription } from './editor/richText';
 import { CommentBody, CommentEditor } from './editor/CommentEditor';
 import { RichEditor } from './editor/RichEditor';
 import { Avatar, StatusIcon, StatusPill, useEscape } from './ui';
@@ -261,6 +263,12 @@ function Feed({ task }: { task: TaskDetail }) {
   const [body, setBody] = useState('');
   const [editingId, setEditingId] = useState<number | null>(null);
   usePlace('editing', body || editingId !== null ? 'comment' : null);
+  // 설명에서 글을 골라 "Comment"를 누르면, 쓰던 댓글 뒤에 그 글을 인용으로 붙인다.
+  useEffect(() => onQuoteComment((text) => setBody((current) => {
+    const quote = { type: 'blockquote', content: text.split('\n').map((line) => (line ? { type: 'paragraph', content: [{ type: 'text', text: line }] } : { type: 'paragraph' })) };
+    const kept = current ? (parseDescription(current).content ?? []) : [];
+    return JSON.stringify({ type: 'doc', content: [...kept, quote, { type: 'paragraph' }] });
+  })), []);
   const items = [
     ...task.activities.map((a) => ({ kind: 'activity' as const, ...a })),
     ...task.comments.map((c) => ({ kind: 'comment' as const, ...c })),

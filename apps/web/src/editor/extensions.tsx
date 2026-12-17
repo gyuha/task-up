@@ -10,6 +10,8 @@ import TaskItem from '@tiptap/extension-task-item';
 import TaskList from '@tiptap/extension-task-list';
 import { Details, DetailsContent, DetailsSummary } from '@tiptap/extension-details';
 import StarterKit from '@tiptap/starter-kit';
+import TextAlign from '@tiptap/extension-text-align';
+import { BackgroundColor, Color, TextStyle } from '@tiptap/extension-text-style';
 import { openLightbox } from '../Lightbox';
 import { MentionMenu, type MentionItem, type MentionMenuHandle } from './MentionMenu';
 import { SlashMenu, type SlashItem, type SlashMenuHandle } from './SlashMenu';
@@ -405,8 +407,9 @@ export function editorExtensions(upload: UploadFile, mentions: MentionSource, pl
   return [
     StarterKit.configure({ heading: { levels: [1, 2, 3] }, link: { openOnClick: false, autolink: true, HTMLAttributes: { target: '_blank', rel: 'noreferrer' } } }),
     TaskList, TaskItem.configure({ nested: true }),
-    Image.configure({ allowBase64: false }),
+    Image.configure({ allowBase64: false, resize: { enabled: true, directions: ['bottom-right', 'bottom-left', 'top-right', 'top-left'], minWidth: 60, minHeight: 40, alwaysPreserveAspectRatio: true } }),
     Details.configure({ persist: true }), DetailsSummary, DetailsContent,
+    TextStyle, Color, BackgroundColor, TextAlign.configure({ types: ['heading', 'paragraph'] }),
     Video, Banner, Columns, Column, Button,
     Placeholder.configure({ placeholder: ({ node }) => (node.type.name === 'detailsSummary' ? 'Toggle title' : placeholder) }),
     Slash(upload), Mention(mentions), DropFiles(upload), ImageViewer,
