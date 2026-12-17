@@ -1,0 +1,28 @@
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { useMe, useSpaces } from './api';
+import { ListPage } from './ListPage';
+import { Login } from './Login';
+import { Shell } from './Shell';
+
+export function App() {
+  const me = useMe();
+  if (me.isPending) return null;
+  if (me.isError && me.data === undefined) return <p className="page-message">Cannot reach the server. Start the API and reload.</p>;
+  if (!me.data) return <Login />;
+  return (
+    <Routes>
+      <Route element={<Shell me={me.data} />}>
+        <Route path="/l/:listId/:view" element={<ListPage me={me.data} />} />
+        <Route path="*" element={<Home />} />
+      </Route>
+    </Routes>
+  );
+}
+
+function Home() {
+  const spaces = useSpaces();
+  if (!spaces.data) return null;
+  const list = spaces.data.flatMap((s) => s.lists)[0];
+  if (!list) return <p className="page-message">No lists yet. Create a Space or List from the sidebar.</p>;
+  return <Navigate to={`/l/${list.id}/list`} replace />;
+}

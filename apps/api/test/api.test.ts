@@ -1,0 +1,268 @@
+import type { INestApplication } from '@nestjs/common';
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+const dir = mkdtempSync(join(tmpdir(), 'task-up-'));
+process.env.DATA_DIR = dir;
+
+let app: INestApplication;
+let alice: ReturnType<typeof request.agent>;
+let bob: ReturnType<typeof request.agent>;
+let space: any;
+let listId: number;
+const status = (name: string) => space.statuses.find((s: any) => s.name === name).id as number;
+const newTask = async (body: object) => (await alice.post(`/api/lists/${listId}/tasks`).send(body).expect(201)).body;
+const uploads = () => readdirSync(join(dir, 'uploads')).length;
+
+beforeAll(async () => {
+  const { createApp } = await import('../src/app.js');
+  app = await createApp();
+  await app.init();
+  alice = request.agent(app.getHttpServer());
+  bob = request.agent(app.getHttpServer());
+  await alice.post('/api/auth/register').send({ email: 'Alice@test.dev', password: 'password1', name: 'Alice' }).expect(201);
+  await bob.post('/api/auth/register').send({ email: 'bob@test.dev', password: 'password1', name: 'Bob' }).expect(201);
+  space = (await alice.get('/api/spaces').expect(200)).body[0];
+  listId = space.lists[0].id;
+});
+
+afterAll(async () => {
+  await app.close();
+  rmSync(dir, { recursive: true });
+});
+
+describe('인증', () => {
+  it('미인증 요청을 모두 막는다', async () => {
+    const anon = request(app.getHttpServer());
+    for (const path of ['auth/me', 'users', 'spaces', `lists/${listId}/tasks`, 'tasks/1', 'attachments/1']) {
+      await anon.get(`/api/${path}`).expect(401);
+    }
+    await anon.post(`/api/lists/${listId}/tasks`).send({ title: 'x' }).expect(401);
+  });
+
+  it('로그인, 로그아웃, 오류 응답이 맞고 비밀번호 해시를 노출하지 않는다', async () => {
+    const agent = request.agent(app.getHttpServer());
+    await agent.post('/api/auth/login').send({ email: 'alice@test.dev', password: 'wrong' }).expect(401);
+    const res = await agent.post('/api/auth/login').send({ email: 'ALICE@test.dev', password: 'password1' }).expect(200);
+    expect(Object.keys(res.body).sort()).toEqual(['color', 'email', 'id', 'name']);
+    expect(Object.keys((await agent.get('/api/users')).body[0])).not.toContain('passwordHash');
+    await agent.post('/api/auth/logout').expect(204);
+    await agent.get('/api/auth/me').expect(401);
+    await agent.post('/api/auth/register').send({ email: 'bob@test.dev', password: 'password1', name: 'B' }).expect(409);
+    await agent.post('/api/auth/register').send({ email: 'c@test.dev', password: 'short', name: 'C' }).expect(400);
+  });
+});
+
+describe('Space와 List', () => {
+  it('생성, 이름 변경, 삭제가 된다', async () => {
+    const { body } = await alice.post('/api/spaces').send({ name: 'Temp' }).expect(201);
+    await alice.patch(`/api/spaces/${body.id}`).send({ name: 'Renamed' }).expect(204);
+    const list = (await alice.post(`/api/spaces/${body.id}/lists`).send({ name: 'Sprint' }).expect(201)).body;
+    await alice.patch(`/api/lists/${list.id}`).send({ name: 'Sprint 1' }).expect(204);
+    const found = (await alice.get('/api/spaces')).body.find((s: any) => s.id === body.id);
+    expect(found.name).toBe('Renamed');
+    expect(found.statuses).toHaveLength(8);
+    expect(found.lists.map((l: any) => l.name)).toEqual(['List', 'Sprint 1']);
+    await alice.post(`/api/lists/${list.id}/tasks`).send({ title: 'gone' }).expect(201);
+    await alice.delete(`/api/spaces/${body.id}`).expect(204);
+    await alice.get(`/api/lists/${list.id}/tasks`).expect(404);
+    await alice.delete(`/api/spaces/${body.id}`).expect(404);
+  });
+});
+
+describe('상태 편집', () => {
+  it('만들고, 바꾸고, 순서를 옮기고, 태스크를 잃지 않고 지운다', async () => {
+    const { body } = await alice.post('/api/spaces').send({ name: 'Flow' }).expect(201);
+    const find = async () => (await alice.get('/api/spaces')).body.find((s: any) => s.id === body.id);
+    const names = async () => (await find()).statuses.map((s: any) => s.name);
+    const review = (await alice.post(`/api/spaces/${body.id}/statuses`).send({ name: '검토', color: '#ff0000', type: 'active' }).expect(201)).body;
+    expect(await names()).toEqual(['아이디어', '작업 보류', '할일', '작업대기', '진행중', '검토', '완료', '중단', '종료']);
+    await alice.patch(`/api/statuses/${review.id}`).send({ name: '리뷰', color: '#00ff00', position: 1 }).expect(204);
+    expect(await names()).toEqual(['아이디어', '리뷰', '작업 보류', '할일', '작업대기', '진행중', '완료', '중단', '종료']);
+    await alice.patch(`/api/statuses/${review.id}`).send({ position: 99 }).expect(204);
+    expect((await names())[5]).toBe('리뷰');
+
+    const { statuses, lists } = await find();
+    const [first, hold] = statuses;
+    const add = async (title: string, statusId: number) => (await alice.post(`/api/lists/${lists[0].id}/tasks`).send({ title, statusId }).expect(201)).body;
+    await add('a', hold.id); await add('b', review.id); await add('c', review.id);
+    await alice.delete(`/api/statuses/${review.id}`).expect(400);
+    await alice.delete(`/api/statuses/${review.id}?moveTo=${review.id}`).expect(400);
+    await alice.delete(`/api/statuses/${review.id}?moveTo=${status('할일')}`).expect(400);
+    await alice.delete(`/api/statuses/${first.id}?moveTo=${hold.id}`).expect(400);
+    await alice.delete(`/api/statuses/${review.id}?moveTo=${hold.id}`).expect(204);
+    const tasks = (await alice.get(`/api/lists/${lists[0].id}/tasks`)).body;
+    expect(tasks.map((t: any) => [t.title, t.statusId])).toEqual([['a', hold.id], ['b', hold.id], ['c', hold.id]]);
+
+    await alice.post(`/api/spaces/${body.id}/statuses`).send({ name: '할일', color: '#ff0000', type: 'active' }).expect(400);
+    await alice.post(`/api/spaces/${body.id}/statuses`).send({ name: 'x', color: '#ff0000', type: 'closed' }).expect(400);
+    await alice.delete(`/api/spaces/${body.id}`).expect(204);
+  });
+});
+
+describe('태스크', () => {
+  it('모든 필드를 저장하고 활동을 기록한다', async () => {
+    const [a, b] = (await alice.get('/api/users')).body;
+    const tag = (await alice.post(`/api/spaces/${space.id}/tags`).send({ name: 'site', color: '#ffeb08' }).expect(201)).body;
+    const task = await newTask({ title: '  결제 연동 ' });
+    expect(task.title).toBe('결제 연동');
+    await bob.patch(`/api/tasks/${task.id}`).send({
+      statusId: status('진행중'), priority: 1, startDate: '2026-12-17', dueDate: '2026-12-20',
+      assigneeIds: [a.id, b.id], tagIds: [tag.id], description: '설명',
+    }).expect(200);
+    await alice.patch(`/api/tasks/${task.id}`).send({ assigneeIds: [b.id], priority: null }).expect(200);
+    const saved = (await alice.get(`/api/tasks/${task.id}`)).body;
+    expect(saved).toMatchObject({
+      statusId: status('진행중'), priority: null, startDate: '2026-12-17', dueDate: '2026-12-20',
+      assigneeIds: [b.id], tagIds: [tag.id], description: '설명',
+    });
+    const log = saved.activities.map((x: any) => [x.field, x.from, x.to, x.userId]);
+    expect(log).toContainEqual(['status', '아이디어', '진행중', b.id]);
+    expect(log).toContainEqual(['priority', null, 'Urgent', b.id]);
+    expect(log).toContainEqual(['assignees', 'Alice', null, a.id]);
+  });
+
+  it('잘못된 값을 거부하고 아무것도 바꾸지 않는다', async () => {
+    const other = (await alice.post('/api/spaces').send({ name: 'Other' })).body;
+    const foreign = (await alice.get('/api/spaces')).body.find((s: any) => s.id === other.id).statuses[0].id;
+    const task = await newTask({ title: 'valid', dueDate: '2026-12-10' });
+    const bad = [
+      { title: ' ' }, { priority: 5 }, { dueDate: '2026-02-30' }, { dueDate: 'tomorrow' }, { startDate: '2026-12-11' },
+      { statusId: foreign }, { assigneeIds: [999] }, { tagIds: [999] }, { createdById: 2 }, { title: null },
+    ];
+    for (const body of bad) await alice.patch(`/api/tasks/${task.id}`).send(body).expect(400);
+    const after = (await alice.get(`/api/tasks/${task.id}`)).body;
+    expect(after).toMatchObject({ title: 'valid', dueDate: '2026-12-10', startDate: null, priority: null });
+    expect(after.activities).toHaveLength(1);
+    await alice.get('/api/tasks/99999').expect(404);
+  });
+
+  it('상태를 옮기고 순서를 유지한다', async () => {
+    const hold = status('작업 보류');
+    const [x, y, z] = [await newTask({ title: 'x', statusId: hold }), await newTask({ title: 'y', statusId: hold }), await newTask({ title: 'z' })];
+    const order = async () =>
+      (await alice.get(`/api/lists/${listId}/tasks`)).body.filter((t: any) => t.statusId === hold).map((t: any) => t.title);
+    await alice.patch(`/api/tasks/${z.id}/move`).send({ statusId: hold, afterId: x.id }).expect(204);
+    expect(await order()).toEqual(['x', 'z', 'y']);
+    await alice.patch(`/api/tasks/${y.id}/move`).send({ statusId: hold, afterId: null }).expect(204);
+    expect(await order()).toEqual(['y', 'x', 'z']);
+  });
+
+  it('서브태스크, 체크리스트, 댓글을 다룬다', async () => {
+    const parent = await newTask({ title: 'parent' });
+    const child = await newTask({ title: 'child', parentId: parent.id });
+    await alice.post(`/api/lists/${listId}/tasks`).send({ title: 'deep', parentId: child.id }).expect(400);
+    const item = (await alice.post(`/api/tasks/${parent.id}/checklist`).send({ title: 'check' }).expect(201)).body;
+    await alice.patch(`/api/checklist/${item.id}`).send({ done: true }).expect(204);
+    const comment = (await alice.post(`/api/tasks/${parent.id}/comments`).send({ body: '안녕' }).expect(201)).body;
+    await bob.delete(`/api/comments/${comment.id}`).expect(403);
+    const saved = (await alice.get(`/api/tasks/${parent.id}`)).body;
+    expect(saved.checklist[0]).toMatchObject({ title: 'check', done: true });
+    expect(saved.comments[0].body).toBe('안녕');
+    await alice.delete(`/api/comments/${comment.id}`).expect(204);
+    await alice.delete(`/api/tasks/${parent.id}`).expect(204);
+    await alice.get(`/api/tasks/${child.id}`).expect(404);
+  });
+});
+
+describe('종속, 이동, 보관, 댓글 수정', () => {
+  const read = async (id: number) => (await alice.get(`/api/tasks/${id}`).expect(200)).body;
+
+  it('종속을 연결하고 끊으며, 순환과 잘못된 대상을 거부한다', async () => {
+    const [a, b, c] = [await newTask({ title: 'dep a' }), await newTask({ title: 'dep b' }), await newTask({ title: 'dep c' })];
+    const wait = (from: number, on: number) => alice.post(`/api/tasks/${from}/dependencies`).send({ dependsOnId: on });
+    await wait(a.id, b.id).expect(204);
+    await wait(a.id, b.id).expect(204);
+    await wait(b.id, c.id).expect(204);
+    for (const [from, on] of [[a.id, a.id], [b.id, a.id], [c.id, a.id], [a.id, 99999]]) await wait(from, on).expect(400);
+    expect(await read(a.id)).toMatchObject({ blocked: true, waitingOn: [{ id: b.id, title: 'dep b' }], blocking: [] });
+    expect(await read(b.id)).toMatchObject({ waitingOn: [{ id: c.id }], blocking: [{ id: a.id }] });
+    await alice.patch(`/api/tasks/${b.id}`).send({ statusId: status('완료') }).expect(200);
+    expect((await read(a.id)).blocked).toBe(false);
+    await alice.delete(`/api/tasks/${a.id}/dependencies/${b.id}`).expect(204);
+    await alice.delete(`/api/tasks/${a.id}/dependencies/${b.id}`).expect(404);
+    expect((await read(a.id)).waitingOn).toEqual([]);
+    await alice.delete(`/api/tasks/${c.id}`).expect(204);
+    expect((await read(b.id)).waitingOn).toEqual([]);
+    expect((await alice.get('/api/tasks?q=DEP')).body.map((t: any) => t.title)).toEqual(['dep b', 'dep a']);
+  });
+
+  it('다른 Space의 리스트로 옮겨도 서브태스크, 상태, 태그, 담당자가 따라간다', async () => {
+    const { body } = await alice.post('/api/spaces').send({ name: 'Target' }).expect(201);
+    const find = async () => (await alice.get('/api/spaces')).body.find((s: any) => s.id === body.id);
+    const target = await find();
+    const custom = (await alice.post(`/api/spaces/${space.id}/statuses`).send({ name: '이곳만의 상태', color: '#123456', type: 'done' }).expect(201)).body;
+    const tag = (await alice.post(`/api/spaces/${space.id}/tags`).send({ name: 'moving', color: '#ffeb08' }).expect(201)).body;
+    const [me] = (await alice.get('/api/users')).body;
+    const parent = await newTask({ title: 'move me', statusId: status('진행중'), tagIds: [tag.id], assigneeIds: [me.id] });
+    const child = await newTask({ title: 'child', parentId: parent.id, statusId: custom.id, tagIds: [tag.id] });
+    const to = target.lists[0].id;
+    await alice.patch(`/api/tasks/${child.id}/list`).send({ listId: to }).expect(400);
+    await alice.patch(`/api/tasks/${parent.id}/list`).send({ listId: 99999 }).expect(400);
+    await alice.patch(`/api/tasks/${parent.id}/list`).send({ listId: to }).expect(204);
+    const after = await find();
+    expect(after.tags.map((t: any) => t.name)).toEqual(['moving']);
+    const moved = (await alice.get(`/api/lists/${to}/tasks`)).body;
+    const id = (name: string) => after.statuses.find((s: any) => s.name === name).id;
+    expect(moved.find((t: any) => t.id === parent.id)).toMatchObject({ statusId: id('진행중'), tagIds: [after.tags[0].id], assigneeIds: [me.id] });
+    expect(moved.find((t: any) => t.id === child.id)).toMatchObject({ statusId: id('완료'), tagIds: [after.tags[0].id], parentId: parent.id });
+    expect((await alice.get(`/api/lists/${listId}/tasks`)).body.some((t: any) => [parent.id, child.id].includes(t.id))).toBe(false);
+    expect((await read(parent.id)).activities.at(-1)).toMatchObject({ field: 'list', to: 'List' });
+    await alice.delete(`/api/spaces/${body.id}`).expect(204);
+  });
+
+  it('보관하면 개수와 막힘에서 빠지고 복원된다', async () => {
+    const count = async () => (await alice.get('/api/spaces')).body.find((s: any) => s.id === space.id).lists[0].taskCount;
+    const [a, b] = [await newTask({ title: 'arch a' }), await newTask({ title: 'arch b' })];
+    await alice.post(`/api/tasks/${a.id}/dependencies`).send({ dependsOnId: b.id }).expect(204);
+    const before = await count();
+    await alice.patch(`/api/tasks/${b.id}`).send({ archived: true }).expect(200);
+    expect(await count()).toBe(before - 1);
+    expect((await read(a.id)).blocked).toBe(false);
+    expect((await alice.get('/api/tasks?q=arch b')).body).toEqual([]);
+    await alice.patch(`/api/tasks/${b.id}`).send({ archived: false }).expect(200);
+    expect(await count()).toBe(before);
+    expect((await read(a.id)).blocked).toBe(true);
+  });
+
+  it('댓글은 쓴 사람만 고치고, 고친 표시를 남긴다', async () => {
+    const task = await newTask({ title: 'c' });
+    const comment = (await alice.post(`/api/tasks/${task.id}/comments`).send({ body: '처음' }).expect(201)).body;
+    await bob.patch(`/api/comments/${comment.id}`).send({ body: 'x' }).expect(403);
+    await alice.patch(`/api/comments/${comment.id}`).send({ body: ' ' }).expect(400);
+    await alice.patch(`/api/comments/${comment.id}`).send({ body: '처음' }).expect(204);
+    expect((await read(task.id)).comments[0].editedAt).toBeNull();
+    await alice.patch(`/api/comments/${comment.id}`).send({ body: '수정' }).expect(204);
+    const [saved] = (await read(task.id)).comments;
+    expect(saved.body).toBe('수정');
+    expect(Math.abs(Date.now() - Date.parse(saved.editedAt))).toBeLessThan(60_000);
+  });
+});
+
+describe('첨부', () => {
+  it('한글 이름을 보존하고, 위험한 형식은 내려받게 하며, 삭제 시 파일도 지운다', async () => {
+    const task = await newTask({ title: 'files' });
+    const sub = await newTask({ title: 'sub', parentId: task.id });
+    const png = (await alice.post(`/api/tasks/${task.id}/attachments`)
+      .attach('file', Buffer.from('png'), { filename: '도면.png', contentType: 'image/png' }).expect(201)).body;
+    const html = (await alice.post(`/api/tasks/${sub.id}/attachments`)
+      .attach('file', Buffer.from('<script>1</script>'), { filename: 'a.html', contentType: 'text/html' }).expect(201)).body;
+    expect(png).toMatchObject({ name: '도면.png', mime: 'image/png', size: 3 });
+    expect(png.file).toBeUndefined();
+    const listed = (await alice.get(`/api/lists/${listId}/tasks`)).body.find((t: any) => t.id === task.id);
+    expect(listed).toMatchObject({ attachmentCount: 1, coverId: png.id });
+    const shown = await alice.get(`/api/attachments/${png.id}`).expect(200);
+    expect(shown.headers['content-type']).toBe('image/png');
+    const risky = await alice.get(`/api/attachments/${html.id}`).expect(200);
+    expect(risky.headers['content-type']).toBe('application/octet-stream');
+    expect(risky.headers['content-disposition']).toContain('attachment');
+    expect(uploads()).toBe(2);
+    await alice.delete(`/api/tasks/${task.id}`).expect(204);
+    expect(uploads()).toBe(0);
+    await alice.post('/api/tasks/99999/attachments').attach('file', Buffer.from('x'), 'x.txt').expect(404);
+    expect(uploads()).toBe(0);
+  });
+});

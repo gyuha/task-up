@@ -1,0 +1,139 @@
+import { expect, test, type Page } from '@playwright/test';
+import { day, openList } from './helpers';
+
+const group = (page: Page, name: string) => page.getByRole('region', { name, exact: true });
+const titles = (page: Page) => page.locator('.row .title');
+const pick = async (page: Page, menu: string, item: string) => {
+  await page.getByRole('button', { name: menu, exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: item, exact: true }).click();
+};
+
+test('그룹 기준과 정렬을 바꾸고 새로고침해도 유지한다', async ({ page }) => {
+  const { me, created, saved } = await openList(page, 'list', [
+    { title: '나', priority: 2, dueDate: day(3) }, { title: '가', priority: 1, dueDate: day(-1) }, { title: '다' },
+  ]);
+  await page.request.patch(`/api/tasks/${created[2].id}`, { data: { assigneeIds: [me.id] } });
+  await pick(page, 'Sort by', 'Name');
+  await expect(titles(page)).toHaveText(['가', '나', '다']);
+  await pick(page, 'Group by', 'Assignee');
+  await expect(group(page, me.name).locator('.title')).toHaveText(['다']);
+  await expect(group(page, 'Unassigned').locator('.title')).toHaveText(['가', '나']);
+  await pick(page, 'Group by', 'Due date');
+  await expect(group(page, 'Overdue').locator('.title')).toHaveText(['가']);
+  await expect(group(page, 'No due date').locator('.title')).toHaveText(['다']);
+  await pick(page, 'Group by', 'Priority');
+  await page.reload();
+  await expect(group(page, 'Urgent').locator('.title')).toHaveText(['가']);
+  await expect(page.getByRole('button', { name: 'Sort by' })).toContainText('Name');
+
+  await page.locator('[data-task="다"]').dragTo(group(page, 'High').locator('.group-head'));
+  await expect(group(page, 'High').locator('.title')).toHaveText(['나', '다']);
+  await group(page, 'Urgent').getByRole('button', { name: 'Add Task' }).click();
+  await page.getByLabel('Task name').fill('급한 일');
+  await page.keyboard.press('Enter');
+  await expect(group(page, 'Urgent').locator('.title')).toHaveText(['가', '급한 일']);
+  expect((await saved('다')).priority).toBe(2);
+});
+
+test('열을 더하고 빼며 그 열에서 편집한다', async ({ page }) => {
+  const { saved } = await openList(page, 'list', [{ title: '열 시험' }]);
+  await page.getByRole('button', { name: 'Add column' }).click();
+  for (const name of ['Start date', 'Tags', 'Priority', 'Date created']) await page.getByRole('dialog').getByRole('button', { name, exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.list-head > span')).toHaveText(['Name', 'Assignee', 'Due date', 'Start date', 'Tags', 'Date created']);
+  const start = page.locator('.row').getByLabel('Set dates').nth(1);
+  await start.click();
+  await page.getByRole('dialog').getByRole('button', { name: day(0), exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect(start).toHaveText('Today');
+  await expect.poll(async () => (await saved('열 시험')).startDate).toBe(day(0));
+  const [head, cell] = [await page.locator('.list-head > span').nth(3).boundingBox(), await start.boundingBox()];
+  expect(Math.abs(head!.x - cell!.x)).toBeLessThanOrEqual(1);
+});
+
+test('조건을 AND와 OR로 조합해 거른다', async ({ page }) => {
+  await openList(page, 'list', [{ title: '급함', priority: 1 }, { title: '급하고 늦음', priority: 1, dueDate: day(-2) }, { title: '늦음', dueDate: day(-2) }, { title: '평범' }]);
+  await page.getByRole('button', { name: 'Filters' }).click();
+  await page.getByRole('button', { name: 'Add filter' }).click();
+  await expect(titles(page)).toHaveCount(4);
+  const rule = (n: number) => page.getByRole('region', { name: `Filter ${n}` });
+  await rule(1).getByLabel('Field').selectOption('Priority');
+  await rule(1).getByRole('button', { name: 'Urgent' }).click();
+  await page.getByRole('button', { name: 'Add filter' }).click();
+  await rule(2).getByLabel('Field').selectOption('Due date');
+  await rule(2).getByRole('button', { name: 'Overdue' }).click();
+  await expect(titles(page)).toHaveText(['급하고 늦음']);
+  await rule(2).getByLabel('Match').selectOption('Or');
+  await expect(titles(page)).toHaveText(['급함', '급하고 늦음', '늦음']);
+  await rule(1).getByLabel('Operator').selectOption('is not');
+  await rule(2).getByLabel('Match').selectOption('And');
+  await rule(2).getByLabel('Operator').selectOption('is not set');
+  await expect(titles(page)).toHaveText(['평범']);
+  await page.getByRole('button', { name: 'Clear all' }).click();
+  await expect(titles(page)).toHaveCount(4);
+});
+
+test('여러 태스크를 골라 한꺼번에 바꾸고 지운다', async ({ page }) => {
+  const { me, created, saved, post } = await openList(page, 'list', [{ title: '하나' }, { title: '둘' }, { title: '셋' }]);
+  const other = await post('auth/register', { email: `bulk${Date.now()}@e2e.dev`, password: 'password1', name: 'Other Person' });
+  await page.request.patch(`/api/tasks/${created[1].id}`, { data: { assigneeIds: [other.id] } });
+  await page.reload();
+  for (const name of ['하나', '둘']) await page.getByLabel(`Select ${name}`).check();
+  const bar = page.getByRole('toolbar', { name: 'Bulk actions' });
+  await expect(bar).toContainText('2 selected');
+  await bar.getByRole('button', { name: 'Set priority' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'High' }).click();
+  await bar.getByRole('button', { name: 'Set assignees' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: me.name }).click();
+  await page.keyboard.press('Escape');
+  await bar.getByRole('button', { name: 'Change status' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '진행중' }).click();
+  await expect(group(page, '진행중').locator('.title')).toHaveText(['하나', '둘']);
+  await expect.poll(async () => [await saved('하나'), await saved('둘'), await saved('셋')].map((t) => [t.priority, t.assigneeIds.toSorted()]))
+    .toEqual([[2, [me.id]], [2, [me.id, other.id].toSorted()], [null, []]]);
+  page.on('dialog', (d) => d.accept());
+  await bar.getByRole('button', { name: 'Delete selected' }).click();
+  await expect(titles(page)).toHaveText(['셋']);
+  await expect(bar).toHaveCount(0);
+});
+
+test('상태를 추가, 변경, 정렬하고 태스크를 옮기며 지운다', async ({ page }) => {
+  const { space, saved } = await openList(page, 'board', [{ title: '옮겨질 작업', status: '진행중' }]);
+  await page.getByText(space.name).first().hover();
+  await page.getByRole('button', { name: `Space menu: ${space.name}` }).click();
+  await page.getByRole('button', { name: 'Edit statuses' }).click();
+  const editor = page.getByRole('dialog', { name: `Statuses in ${space.name}` });
+  await editor.getByLabel('Add Active status').fill('검토');
+  await page.keyboard.press('Enter');
+  await editor.getByLabel('Name of 검토').fill('리뷰');
+  await page.keyboard.press('Enter');
+  await editor.getByRole('button', { name: 'Move 리뷰 up' }).click();
+  const heads = page.locator('.column header .status-pill');
+  await expect(heads).toHaveText(['아이디어', '작업 보류', '할일', '작업대기', '리뷰', '진행중', '완료', '중단']);
+  await expect(editor.getByRole('button', { name: 'Delete 종료' })).toBeDisabled();
+  await editor.getByRole('button', { name: 'Delete 진행중' }).click();
+  await page.getByLabel('Move tasks to').selectOption('리뷰');
+  await page.getByRole('button', { name: 'Delete status' }).click();
+  await expect(heads).toHaveText(['아이디어', '작업 보류', '할일', '작업대기', '리뷰', '완료', '중단']);
+  await editor.getByRole('button', { name: 'Done' }).click();
+  await expect(group(page, '리뷰').getByText('옮겨질 작업')).toBeVisible();
+  expect(await saved('옮겨질 작업')).toBeTruthy();
+});
+
+test('Calendar를 주 단위로, Gantt를 월 단위로 본다', async ({ page }) => {
+  const { listId } = await openList(page, 'calendar', [{ title: '오늘 일', dueDate: day(0) }]);
+  await page.getByRole('button', { name: 'Week', exact: true }).click();
+  await expect(page.locator('.day')).toHaveCount(7);
+  await expect(page.locator(`[data-day="${day(0)}"]`).getByText('오늘 일')).toBeVisible();
+  await page.getByRole('button', { name: 'Next week' }).click();
+  await expect(page.locator(`[data-day="${day(7)}"]`)).toBeVisible();
+  await expect(page.getByText('오늘 일')).toHaveCount(0);
+
+  await page.goto(`/l/${listId}/gantt`);
+  const today = page.locator(`.axis-days [data-day="${day(0)}"]`);
+  await page.getByRole('group', { name: 'Time scale' }).getByRole('button', { name: 'Month' }).click();
+  expect((await today.boundingBox())!.width).toBe(10);
+  await expect(today).toBeInViewport();
+  await page.getByRole('group', { name: 'Time scale' }).getByRole('button', { name: 'Week' }).click();
+  expect((await today.boundingBox())!.width).toBe(30);
+});

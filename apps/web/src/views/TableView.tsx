@@ -1,0 +1,36 @@
+import { AlignLeft, Paperclip } from 'lucide-react';
+import { useList } from '../context';
+import { BlockedIcon } from '../Dependencies';
+import { AssigneeField, DateField, PriorityField, StatusField } from '../fields';
+import { StatusIcon, StatusPill } from '../ui';
+
+export function TableView() {
+  const { tasks, space, statusOf, openTask, update } = useList();
+  const rows = [...tasks].sort((a, b) => a.id - b.id);
+  return (
+    <div className="scroll table-view" role="table">
+      <div className="table-grid table-head" role="row">
+        <span /><span>Name</span><span>Assignee</span><span>Status</span><span>Due date</span><span>Priority</span>
+      </div>
+      {rows.map((t, i) => {
+        const change = (patch: object) => update(t.id, patch);
+        return (
+          <div key={t.id} className={`table-grid table-row ${t.archived ? 'archived' : ''}`} role="row" data-task={t.title}>
+            <span className="muted number">{i + 1}</span>
+            <div className="table-name" onClick={() => openTask(t.id)}>
+              <StatusIcon status={statusOf(t.statusId)} statuses={space.statuses} />
+              <BlockedIcon task={t} />
+              <span className="ellipsis">{t.title}</span>
+              {t.hasDescription && <AlignLeft size={13} className="muted" />}
+              {t.attachmentCount > 0 && <Paperclip size={13} className="muted" />}
+            </div>
+            <AssigneeField className="cell" names value={t} onChange={change} empty="" />
+            <StatusField className="cell" value={t} onChange={change}><StatusPill status={statusOf(t.statusId)} statuses={space.statuses} /></StatusField>
+            <DateField className="cell" value={t} onChange={change} empty="" />
+            <PriorityField className="cell" value={t} onChange={change} empty="" />
+          </div>
+        );
+      })}
+    </div>
+  );
+}

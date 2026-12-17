@@ -1,0 +1,19 @@
+{
+  "name": "task-up",
+  "private": true,
+  "packageManager": "pnpm@10.33.2",
+  "scripts": {
+    "dev": "pnpm -r --parallel dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck && tsc --noEmit -p e2e",
+    "seed": "pnpm --filter api seed",
+    "test:api": "pnpm --filter api test",
+    "test:e2e": "playwright test core views realtime features relations",
+    "test:layout": "playwright test layout"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^26.6.12",
+    "typescript": "^6.0.3"
+  }
+}

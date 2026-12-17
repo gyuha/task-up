@@ -1,0 +1,77 @@
+version: '3'
+
+tasks:
+  default:
+    desc: 사용 가능한 태스크 목록
+    cmds:
+      - task --list
+    silent: true
+
+  install:
+    desc: 의존성 설치
+    cmds:
+      - pnpm install
+
+  dev:
+    desc: API + Web 개발 서버 (http://localhost:5310)
+    cmds:
+      - pnpm dev
+
+  dev:api:
+    desc: API 개발 서버만 실행
+    cmds:
+      - pnpm --filter api dev
+
+  dev:web:
+    desc: Web 개발 서버만 실행
+    cmds:
+      - pnpm --filter web dev
+
+  build:
+    desc: 전체 빌드
+    cmds:
+      - pnpm build
+
+  typecheck:
+    desc: 전체 타입 검사 (apps + e2e)
+    cmds:
+      - pnpm typecheck
+
+  seed:
+    desc: 예제 데이터 입력
+    cmds:
+      - pnpm seed
+
+  test:api:
+    desc: API 단위/통합 테스트 (vitest)
+    cmds:
+      - pnpm test:api
+
+  test:e2e:
+    desc: E2E 테스트 (Playwright)
+    cmds:
+      - pnpm test:e2e
+
+  test:layout:
+    desc: 레이아웃 테스트 (Playwright)
+    cmds:
+      - pnpm test:layout
+
+  playwright:install:
+    desc: Playwright용 Chromium 설치 (처음 한 번)
+    cmds:
+      - pnpm exec playwright install chromium
+
+  test:
+    desc: 타입 검사 + 빌드 + 전체 테스트
+    cmds:
+      - task: typecheck
+      - task: build
+      - task: test:api
+      - task: test:e2e
+      - task: test:layout
+
+  clean:
+    desc: 빌드 산출물과 테스트 결과 삭제 (node_modules, data 제외)
+    cmds:
+      - rm -rf apps/api/dist apps/web/dist test-results playwright-report

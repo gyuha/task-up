@@ -1,0 +1,171 @@
+import { MutationCache, QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { showToast } from './toast';
+
+export type User = { id: number; email: string; name: string; color: string };
+export type Status = { id: number; name: string; color: string; type: 'open' | 'active' | 'done' | 'closed'; position: number };
+export type Tag = { id: number; name: string; color: string };
+export type TaskList = { id: number; spaceId: number; name: string; taskCount: number };
+export type Space = { id: number; name: string; color: string; statuses: Status[]; lists: TaskList[]; tags: Tag[] };
+
+export type TaskFields = {
+  title: string;
+  statusId: number;
+  priority: number | null;
+  startDate: string | null;
+  dueDate: string | null;
+  assigneeIds: number[];
+  tagIds: number[];
+};
+export type Patch = Partial<TaskFields & { description: string; archived: boolean }>;
+/** 고치기 시작할 때 보고 있던 값. 서버가 그사이 바뀌었는지 확인하는 데 쓴다. */
+export type Base = Partial<Pick<Patch, 'title' | 'description' | 'assigneeIds' | 'tagIds'>>;
+export type Conflict = { id: number; field: 'title' | 'description'; mine: string; theirs: string };
+export type Task = TaskFields & {
+  id: number;
+  listId: number;
+  parentId: number | null;
+  position: number;
+  createdById: number;
+  createdAt: string;
+  hasDescription: boolean;
+  attachmentCount: number;
+  coverId: number | null;
+  archived: boolean;
+  waitingOnIds: number[];
+  /** 끝나지 않은 태스크를 기다리는 중 */
+  blocked: boolean;
+};
+export type TaskLink = Pick<Task, 'id' | 'title' | 'statusId' | 'listId'>;
+export type Attachment = { id: number; name: string; mime: string; size: number; createdAt: string };
+export type TaskDetail = Task & {
+  description: string;
+  attachments: Attachment[];
+  comments: { id: number; userId: number; body: string; createdAt: string; editedAt: string | null }[];
+  waitingOn: TaskLink[];
+  blocking: TaskLink[];
+  activities: { id: number; userId: number; field: string; from: string | null; to: string | null; createdAt: string }[];
+  checklist: { id: number; title: string; done: boolean }[];
+};
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string, public conflict?: { field: Conflict['field']; current: string }) { super(message); }
+}
+
+export async function api<T = void>(method: string, path: string, body?: unknown): Promise<T> {
+  const isForm = body instanceof FormData;
+  const res = await fetch(`/api/${path}`, {
+    method,
+    headers: body && !isForm ? { 'Content-Type': 'application/json' } : undefined,
+    body: isForm ? body : body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const error = await res.json().catch(() => null);
+    throw new ApiError(res.status, [error?.message ?? res.statusText].flat().join(', '), error?.conflict);
+  }
+  return res.status === 204 ? (undefined as T) : res.json();
+}
+
+export const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: false, staleTime: 5_000 } },
+  mutationCache: new MutationCache({
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 401) queryClient.setQueryData(['me'], null);
+      if (error instanceof ApiError && error.conflict) return; // 충돌 창이 대신 뜬다.
+      showToast(error.message);
+    },
+  }),
+});
+
+export const useMe = () =>
+  useQuery({
+    queryKey: ['me'],
+    queryFn: () => api<User>('GET', 'auth/me').catch((e) => {
+      if (e instanceof ApiError && e.status === 401) return null;
+      throw e;
+    }),
+  });
+export const useUsers = () => useQuery({ queryKey: ['users'], queryFn: () => api<User[]>('GET', 'users') });
+export const useSpaces = () => useQuery({ queryKey: ['spaces'], queryFn: () => api<Space[]>('GET', 'spaces') });
+export const useTasks = (listId: number) =>
+  useQuery({ queryKey: ['tasks', listId], queryFn: () => api<Task[]>('GET', `lists/${listId}/tasks`) });
+export const useTask = (id: number) =>
+  useQuery({ queryKey: ['task', id], queryFn: () => api<TaskDetail>('GET', `tasks/${id}`) });
+
+export const useSearch = (q: string) =>
+  useQuery({ queryKey: ['search', q], queryFn: () => api<TaskLink[]>('GET', `tasks?q=${encodeURIComponent(q)}`), placeholderData: (previous) => previous });
+
+/** 다른 변경이 아직 진행 중이면 옛 데이터를 읽게 되므로, 마지막 변경이 끝날 때만 다시 읽는다. */
+const refresh = () => {
+  if (queryClient.isMutating() <= 1) return queryClient.invalidateQueries();
+};
+
+/** 서버 상태를 바꾸는 호출. 끝나면 화면의 모든 데이터를 다시 읽는다. */
+export function useSend() {
+  return useMutation({
+    mutationFn: ([method, path, body]: [method: string, path: string, body?: unknown]) => api<any>(method, path, body),
+    onSettled: refresh,
+  });
+}
+
+/** 목록 캐시를 먼저 바꿔 드래그와 편집이 즉시 보이게 하고, 실패하면 되돌린다. */
+export function useTaskMutations(listId: number) {
+  const client = useQueryClient();
+  const key = ['tasks', listId];
+  const [conflict, setConflict] = useState<Conflict | null>(null);
+  // 한 사람이 빠르게 이어서 바꿀 때 서버에도 누른 순서대로 도착하게 한다.
+  const scope = { id: `tasks-${listId}` };
+  const optimistic = (change: (tasks: Task[]) => Task[]) => {
+    void client.cancelQueries({ queryKey: key }, { revert: false });
+    const previous = client.getQueryData<Task[]>(key);
+    if (previous) client.setQueryData(key, change(previous));
+    return { previous };
+  };
+  const onError = (_e: unknown, _v: unknown, context?: { previous?: Task[] }) => {
+    if (context?.previous) client.setQueryData(key, context.previous);
+  };
+
+  const update = useMutation({
+    mutationFn: ({ id, patch, base }: { id: number; patch: Patch; base: Base }) => api('PATCH', `tasks/${id}`, { ...patch, base }),
+    onMutate: ({ id, patch }) => {
+      const { description: _, ...fields } = patch;
+      void client.cancelQueries({ queryKey: ['task', id] }, { revert: false });
+      const detail = client.getQueryData<TaskDetail>(['task', id]);
+      if (detail) client.setQueryData(['task', id], { ...detail, ...patch });
+      return { ...optimistic((tasks) => tasks.map((t) => (t.id === id ? { ...t, ...fields } : t))), detail };
+    },
+    onError: (error, { id, patch }, context) => {
+      onError(error, null, context);
+      if (context?.detail) client.setQueryData(['task', id], context.detail);
+      if (error instanceof ApiError && error.conflict) {
+        const { field, current } = error.conflict;
+        setConflict({ id, field, mine: patch[field]!, theirs: current });
+      }
+    },
+    onSettled: refresh, scope,
+  });
+  const move = useMutation({
+    mutationFn: ({ id, ...body }: { id: number; statusId: number; afterId: number | null }) =>
+      api('PATCH', `tasks/${id}/move`, body),
+    onMutate: ({ id, statusId, afterId }) =>
+      optimistic((tasks) => {
+        const moved = { ...tasks.find((t) => t.id === id)!, statusId };
+        const rest = tasks.filter((t) => t.id !== id);
+        rest.splice(afterId === null ? 0 : rest.findIndex((t) => t.id === afterId) + 1, 0, moved);
+        return rest;
+      }),
+    onError, onSettled: refresh, scope,
+  });
+  return {
+    conflict,
+    clearConflict: () => setConflict(null),
+    update: (id: number, patch: Patch, base: Base = {}) => {
+      const seen = client.getQueryData<Task[]>(key)?.find((t) => t.id === id);
+      update.mutate({
+        id, patch,
+        base: { ...base, ...(seen && patch.assigneeIds && { assigneeIds: seen.assigneeIds }), ...(seen && patch.tagIds && { tagIds: seen.tagIds }) },
+      });
+    },
+    move: (id: number, statusId: number, afterId: number | null) => move.mutate({ id, statusId, afterId }),
+  };
+}

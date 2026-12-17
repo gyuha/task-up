@@ -1,0 +1,17 @@
+node_modules/
+dist/
+data/
+*.tsbuildinfo
+test-results/
+playwright-report/
+.DS_Store
+.env
+
+# forge 휘발성 상태
+.forge/*
+!.forge/config.json
+!.forge/CONTEXT.md
+!.forge/adr/
+!.forge/retro/
+!.forge/rules/
+!.forge/branch/

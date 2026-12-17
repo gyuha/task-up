@@ -1,0 +1,133 @@
+import { CircleDashed, Ellipsis, House, ListChecks, LogOut, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Link, NavLink, Outlet, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useSend, useSpaces, type Space, type TaskList, type User } from './api';
+import { Menu, MenuItem } from './fields';
+import { useConnection, useLive } from './live';
+import { StatusEditor } from './StatusEditor';
+import { Avatar, NameDialog, Popover } from './ui';
+
+type Naming = { title: string; initial?: string; submit: (name: string) => void };
+
+export function Shell({ me }: { me: User }) {
+  useConnection();
+  const { online } = useLive();
+  const spaces = useSpaces();
+  const send = useSend();
+  const navigate = useNavigate();
+  const { view = 'list', listId } = useParams();
+  const [naming, setNaming] = useState<Naming | null>(null);
+  const [editingStatuses, setEditingStatuses] = useState<number | null>(null);
+
+  const newSpace = () => setNaming({ title: 'New Space', submit: (name) => send.mutate(['POST', 'spaces', { name }]) });
+  const newList = (space: Space) => setNaming({
+    title: 'New List',
+    submit: (name) => send.mutate(['POST', `spaces/${space.id}/lists`, { name }], {
+      onSuccess: (list: TaskList) => navigate(`/l/${list.id}/list`),
+    }),
+  });
+  const rename = (kind: 'Space' | 'List', path: string, initial: string) =>
+    setNaming({ title: `Rename ${kind}`, initial, submit: (name) => send.mutate(['PATCH', path, { name }]) });
+  // 열려 있던 리스트가 지워지면 ListPage가 홈으로 보낸다.
+  const remove = (path: string, name: string) => {
+    if (confirm(`Delete “${name}” and all of its tasks? This cannot be undone.`)) send.mutate(['DELETE', path]);
+  };
+  const logout = () => send.mutate(['POST', 'auth/logout'], { onSuccess: () => location.assign('/') });
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <Link to="/" className="workspace"><span className="logo">✓</span> Task Up</Link>
+        {listId && <SearchBox />}
+        {!online && <span className="offline" role="status">Offline. Reconnecting…</span>}
+        <Popover label="Account" button={<Avatar user={me} size={24} />} width={220}>
+          {() => (
+            <Menu>
+              <div className="account"><b>{me.name}</b><span className="muted">{me.email}</span></div>
+              <MenuItem onClick={logout}><LogOut size={15} /> Log out</MenuItem>
+            </Menu>
+          )}
+        </Popover>
+      </header>
+      <nav className="rail" aria-label="Main"><Link to="/" className="rail-item"><span><House size={18} /></span>Home</Link></nav>
+      <div className="frame">
+        <aside className="sidebar">
+          <div className="sidebar-head">
+            Home
+            <button className="btn icon" aria-label="New Space" title="New Space" onClick={newSpace}><Plus size={16} /></button>
+          </div>
+          <div className="sidebar-section">Spaces</div>
+          {spaces.data?.map((space) => (
+            <div key={space.id}>
+              <div className="side-row">
+                <span className="space-badge" style={{ background: space.color }}>{space.name[0].toUpperCase()}</span>
+                <span className="ellipsis grow">{space.name}</span>
+                <RowMenu
+                  label={`Space menu: ${space.name}`}
+                  statuses={() => setEditingStatuses(space.id)}
+                  rename={() => rename('Space', `spaces/${space.id}`, space.name)}
+                  remove={() => remove(`spaces/${space.id}`, space.name)}
+                />
+                <button className="side-action" aria-label={`New List in ${space.name}`} title="New List" onClick={() => newList(space)}><Plus size={16} /></button>
+              </div>
+              <div className="side-lists">
+                {space.lists.map((list) => (
+                  <div key={list.id} className="side-list">
+                    <NavLink to={`/l/${list.id}/${view}`} className={Number(listId) === list.id ? 'on' : ''}>
+                      <ListChecks size={15} /><span className="ellipsis grow">{list.name}</span>
+                      <span className="count">{list.taskCount}</span>
+                    </NavLink>
+                    <RowMenu
+                      label={`List menu: ${list.name}`}
+                      rename={() => rename('List', `lists/${list.id}`, list.name)}
+                      remove={() => remove(`lists/${list.id}`, list.name)}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+          <button className="side-row muted" onClick={newSpace}><Plus size={16} /> New Space</button>
+        </aside>
+        <main className="main"><Outlet /></main>
+      </div>
+      {naming && <NameDialog {...naming} close={() => setNaming(null)} />}
+      {editingStatuses && <StatusEditor spaceId={editingStatuses} close={() => setEditingStatuses(null)} />}
+    </div>
+  );
+}
+
+function RowMenu({ label, rename, remove, statuses }: { label: string; rename: () => void; remove: () => void; statuses?: () => void }) {
+  return (
+    <Popover label={label} className="side-action on-hover" button={<Ellipsis size={16} />} width={180}>
+      {(close) => (
+        <Menu>
+          <MenuItem onClick={() => { close(); rename(); }}><Pencil size={14} /> Rename</MenuItem>
+          {statuses && <MenuItem onClick={() => { close(); statuses(); }}><CircleDashed size={14} /> Edit statuses</MenuItem>}
+          <MenuItem onClick={() => { close(); remove(); }}><Trash2 size={14} /> Delete</MenuItem>
+        </Menu>
+      )}
+    </Popover>
+  );
+}
+
+function SearchBox() {
+  const [params, setParams] = useSearchParams();
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const focus = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); input.current?.focus(); }
+    };
+    window.addEventListener('keydown', focus);
+    return () => window.removeEventListener('keydown', focus);
+  }, []);
+  return (
+    <label className="search">
+      <Search size={15} />
+      <input
+        ref={input} type="search" aria-label="Search tasks" placeholder="Search  ⌘K" value={params.get('q') ?? ''}
+        onChange={(e) => setParams((p) => { e.target.value ? p.set('q', e.target.value) : p.delete('q'); return p; }, { replace: true })}
+      />
+    </label>
+  );
+}

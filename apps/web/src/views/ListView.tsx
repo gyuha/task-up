@@ -1,0 +1,138 @@
+import { AlignLeft, ChevronDown, ChevronRight, CirclePlus, Flag, Paperclip, Plus } from 'lucide-react';
+import { useState, type CSSProperties, type DragEvent, type ReactNode } from 'react';
+import type { Patch, Task } from '../api';
+import { BulkBar } from '../BulkBar';
+import { useList } from '../context';
+import { BlockedIcon } from '../Dependencies';
+import { InlineCreate } from '../CreateTask';
+import { localDay, shortDate } from '../dates';
+import { AssigneeField, DateField, Menu, MenuItem, PRIORITIES, PriorityField, StatusField, TagField } from '../fields';
+import { Avatar, Popover, StatusIcon, StatusPill, TagChip } from '../ui';
+import { COLUMNS, groupTasks, sortTasks, toggle, type Column, type Group } from '../viewSettings';
+
+type Selection = { selected: number[]; toggleSelected: (id: number) => void };
+
+export function ListView() {
+  const { tasks, statuses, users, view, setView } = useList();
+  const [selected, setSelected] = useState<number[]>([]);
+  const all = groupTasks(sortTasks(tasks, view.sortBy), view.groupBy, { statuses, users, priorities: PRIORITIES });
+  const filled = all.filter((g) => g.tasks.length);
+  // 태스크가 없으면 추가할 곳이 필요하므로 모든 상태를 보여 준다.
+  const groups = filled.length || view.groupBy !== 'status' ? filled : all.toReversed();
+  const chosen = tasks.filter((t) => selected.includes(t.id));
+  const selection = { selected, toggleSelected: (id: number) => setSelected((s) => toggle(s, id)) };
+  return (
+    <div className="scroll list-view" style={{ '--columns': view.columns.length } as CSSProperties}>
+      <div className="list-grid list-head">
+        <span>Name</span>
+        {view.columns.map((c) => <span key={c}>{COLUMNS[c]}</span>)}
+        <Popover label="Add column" className="tool" width={200} button={<Plus size={14} />}>
+          {() => (
+            <Menu title="Columns">
+              {(Object.keys(COLUMNS) as Column[]).map((c) => (
+                <MenuItem key={c} selected={view.columns.includes(c)} onClick={() => setView({ columns: toggle(view.columns, c) })}>{COLUMNS[c]}</MenuItem>
+              ))}
+            </Menu>
+          )}
+        </Popover>
+      </div>
+      {groups.map((g) => <GroupSection key={g.key} group={g} {...selection} />)}
+      {groups.length === 0 && <p className="page-message">No tasks to show.</p>}
+      {chosen.length > 0 && <BulkBar tasks={chosen} clear={() => setSelected([])} />}
+    </div>
+  );
+}
+
+function GroupSection({ group, ...selection }: { group: Group } & Selection) {
+  const { space, view, move, update, allTasks } = useList();
+  const [open, setOpen] = useState(true);
+  const [adding, setAdding] = useState(false);
+  const { status, name, tasks: rows } = group;
+  const draggable = view.groupBy === 'status' || view.groupBy === 'priority';
+  const drop = (afterId: number | null) => ({
+    onDragOver: (e: DragEvent) => { e.preventDefault(); e.currentTarget.classList.add('drop'); },
+    onDragLeave: (e: DragEvent) => e.currentTarget.classList.remove('drop'),
+    onDrop: (e: DragEvent) => {
+      e.currentTarget.classList.remove('drop');
+      const id = Number(e.dataTransfer.getData('text/plain'));
+      if (!id || id === afterId) return;
+      // 순서는 상태별로 직접 정렬할 때만 의미가 있다.
+      if (status && view.sortBy === 'manual') move(id, status.id, afterId);
+      else if (status ? allTasks.find((t) => t.id === id)?.statusId !== status.id : true) update(id, group.patch);
+    },
+  });
+  const head: ReactNode = status ? <StatusPill status={status} statuses={space.statuses} />
+    : <>{group.user && <Avatar user={group.user} />}{group.priority && <Flag size={14} color={PRIORITIES[group.priority - 1].color} fill={PRIORITIES[group.priority - 1].color} />}<b>{name}</b></>;
+  return (
+    <section className="group" aria-label={name}>
+      <div className="group-head" {...(draggable && drop(null))}>
+        <button className="plain caret" aria-label={`Toggle ${name}`} aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+        </button>
+        {head}
+        <span className="count">{rows.length}</span>
+      </div>
+      {open && (
+        <>
+          {rows.map((t) => <Row key={t.id} task={t} drop={draggable ? drop(t.id) : undefined} {...selection} />)}
+          {adding
+            ? <InlineCreate preset={group.patch} close={() => setAdding(false)} />
+            : <button className="add-row" onClick={() => setAdding(true)}><CirclePlus size={14} /> Add Task</button>}
+        </>
+      )}
+    </section>
+  );
+}
+
+function Cell({ column, task, change }: { column: Column; task: Task; change: (patch: Patch) => void }) {
+  const { space, statusOf } = useList();
+  const props = { className: 'cell', value: task, onChange: change };
+  switch (column) {
+    case 'assignee': return <AssigneeField {...props} />;
+    case 'dueDate': return <DateField {...props} />;
+    case 'startDate': return <DateField {...props} show="startDate" />;
+    case 'priority': return <PriorityField {...props} />;
+    case 'tags': return <TagField {...props} />;
+    case 'status': return <StatusField {...props}><StatusPill status={statusOf(task.statusId)} statuses={space.statuses} /></StatusField>;
+    case 'createdAt': return <span className="cell">{shortDate(localDay(new Date(task.createdAt)))}</span>;
+  }
+}
+
+function Row({ task, drop, ...selection }: { task: Task; drop?: object } & Selection) {
+  const { space, allTasks, statusOf, openTask, update, view } = useList();
+  const [expanded, setExpanded] = useState(false);
+  const subtasks = allTasks.filter((t) => t.parentId === task.id);
+  const change = (patch: Patch) => update(task.id, patch);
+  const isSelected = selection.selected.includes(task.id);
+  return (
+    <>
+      <div
+        className={`list-grid row ${task.parentId ? 'sub' : ''} ${isSelected ? 'selected' : ''} ${task.archived ? 'archived' : ''}`} data-task={task.title} {...drop}
+        draggable={!!drop} onDragStart={(e) => e.dataTransfer.setData('text/plain', String(task.id))}
+        onClick={() => openTask(task.id)}
+      >
+        <div className="name">
+          {!task.parentId && (
+            <input
+              type="checkbox" className="select-row" aria-label={`Select ${task.title}`} checked={isSelected}
+              onClick={(e) => e.stopPropagation()} onChange={() => selection.toggleSelected(task.id)}
+            />
+          )}
+          {subtasks.length > 0 && (
+            <button className="plain caret expand" aria-label="Toggle subtasks" aria-expanded={expanded} onClick={(e) => { e.stopPropagation(); setExpanded(!expanded); }}>
+              {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            </button>
+          )}
+          <StatusField value={task} onChange={change}><StatusIcon status={statusOf(task.statusId)} statuses={space.statuses} /></StatusField>
+          <BlockedIcon task={task} />
+          <a className="title" href={`?task=${task.id}`} onClick={(e) => e.preventDefault()}>{task.title}</a>
+          {task.hasDescription && <AlignLeft size={14} className="muted" />}
+          {task.attachmentCount > 0 && <Paperclip size={13} className="muted" />}
+          {!view.columns.includes('tags') && space.tags.filter((t) => task.tagIds.includes(t.id)).map((t) => <TagChip key={t.id} tag={t} />)}
+        </div>
+        {view.columns.map((c) => <Cell key={c} column={c} task={task} change={change} />)}
+      </div>
+      {expanded && subtasks.map((t) => <Row key={t.id} task={t} {...selection} />)}
+    </>
+  );
+}

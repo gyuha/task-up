@@ -1,0 +1,153 @@
+import {
+  Archive, ArrowUpDown, CalendarDays, ChartGantt, CircleCheck, Layers, List, ListChecks, ListFilter, Plus, SquareChartGantt, SquareKanban, Table2, X,
+} from 'lucide-react';
+import { useState } from 'react';
+import { Navigate, NavLink, useParams, useSearchParams } from 'react-router-dom';
+import { ApiError, useSend, useSpaces, useTaskMutations, useTasks, useUsers, type User } from './api';
+import { ListCtx } from './context';
+import { CreateTaskDialog } from './CreateTask';
+import { ConflictDialog } from './ConflictDialog';
+import { Menu, MenuItem } from './fields';
+import { FilterPanel } from './FilterPanel';
+import { usePlace } from './live';
+import { Viewers } from './Presence';
+import { TaskModal } from './TaskModal';
+import { Avatar, Popover } from './ui';
+import { GROUPS, isActive, matches, NO_FILTERS, SORTS, useViewSettings, type GroupBy, type SortBy } from './viewSettings';
+import { BoardView } from './views/BoardView';
+import { CalendarView } from './views/CalendarView';
+import { GanttView } from './views/GanttView';
+import { ListView } from './views/ListView';
+import { TableView } from './views/TableView';
+import { TimelineView } from './views/TimelineView';
+
+const VIEWS = {
+  list: { label: 'List', icon: List, color: '#838383', component: ListView },
+  board: { label: 'Board', icon: SquareKanban, color: '#3e63dd', component: BoardView },
+  table: { label: 'Table', icon: Table2, color: '#30915b', component: TableView },
+  calendar: { label: 'Calendar', icon: CalendarDays, color: '#f76b15', component: CalendarView },
+  gantt: { label: 'Gantt', icon: ChartGantt, color: '#e5484d', component: GanttView },
+  timeline: { label: 'Timeline', icon: SquareChartGantt, color: '#f76b15', component: TimelineView },
+};
+
+export function ListPage({ me }: { me: User }) {
+  const { listId } = useParams();
+  return <ListContent key={listId} me={me} listId={Number(listId)} />;
+}
+
+function ListContent({ me, listId }: { me: User; listId: number }) {
+  const { view } = useParams();
+  const [params, setParams] = useSearchParams();
+  const spaces = useSpaces();
+  const users = useUsers();
+  const tasks = useTasks(listId);
+  const send = useSend();
+  const { update, move, conflict, clearConflict } = useTaskMutations(listId);
+  const [filters, setFilters] = useState(NO_FILTERS);
+  const [viewSettings, setView] = useViewSettings(listId);
+  const [showClosed, setShowClosed] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
+  const [creating, setCreating] = useState(false);
+
+  usePlace('listId', listId);
+
+  const active = VIEWS[view as keyof typeof VIEWS];
+  const space = spaces.data?.find((s) => s.lists.some((l) => l.id === listId));
+  const list = space?.lists.find((l) => l.id === listId);
+  if (!active || (spaces.data && !spaces.isFetching && !list) || (tasks.error instanceof ApiError && tasks.error.status === 404)) return <Navigate to="/" replace />;
+  if (!space || !list || !users.data || !tasks.data) return null;
+
+  const statusOf = (id: number) => space.statuses.find((s) => s.id === id) ?? space.statuses[0]; // 방금 지워진 상태일 수 있다.
+  const statuses = space.statuses.filter((s) => showClosed || s.type !== 'closed');
+  const query = (params.get('q') ?? '').trim().toLowerCase();
+  const shown = tasks.data.filter((t) => showArchived || !t.archived);
+  const visible = shown.filter((t) =>
+    t.parentId === null && statuses.some((s) => s.id === t.statusId)
+    && t.title.toLowerCase().includes(query)
+    && matches(t, filters));
+
+  const setTask = (id: number | null) =>
+    setParams((p) => { id === null ? p.delete('task') : p.set('task', String(id)); return p; });
+  const filterCount = filters.rules.filter(isActive).length;
+  const isMine = (r: (typeof filters.rules)[number]) => r.field === 'assignee' && r.op === 'is' && r.values.length === 1 && r.values[0] === me.id;
+  const onlyMe = filters.rules.some(isMine);
+  const openId = Number(params.get('task')) || null;
+  const View = active.component;
+
+  return (
+    <ListCtx.Provider
+      value={{
+        space, list, me, users: users.data, tasks: visible, allTasks: shown, statuses, statusOf, update, move, view: viewSettings, setView,
+        openTask: setTask,
+        create: (body) => send.mutateAsync(['POST', `lists/${listId}/tasks`, body]),
+      }}
+    >
+      <div className="crumbs">
+        <span className="space-badge small" style={{ background: space.color }}>{space.name[0].toUpperCase()}</span>
+        <span className="muted">{space.name}</span><span className="muted">/</span>
+        <ListChecks size={15} /><b>{list.name}</b>
+        <span className="grow" /><Viewers />
+      </div>
+      <nav className="tabs" aria-label="Views">
+        {Object.entries(VIEWS).map(([key, { label, icon: Icon, color }]) => (
+          <NavLink key={key} to={{ pathname: `/l/${listId}/${key}`, search: query && `?q=${encodeURIComponent(query)}` }} className={key === view ? 'tab on' : 'tab'}>
+            <span className="tab-icon" style={{ background: color }}><Icon size={10} strokeWidth={3} /></span>{label}
+          </NavLink>
+        ))}
+      </nav>
+      <div className="toolbar">
+        <div id="view-tools" className="view-tools">
+          {view === 'board' && <span className="group-pill" title="Grouped by status"><Layers size={14} /> Status</span>}
+          {view === 'list' && (
+            <>
+              <Popover label="Group by" className="group-pill" width={180} button={<><Layers size={14} /> {GROUPS[viewSettings.groupBy]}</>}>
+                {(close) => (
+                  <Menu title="Group by">
+                    {(Object.keys(GROUPS) as GroupBy[]).map((key) => (
+                      <MenuItem key={key} selected={key === viewSettings.groupBy} onClick={() => { setView({ groupBy: key }); close(); }}>{GROUPS[key]}</MenuItem>
+                    ))}
+                  </Menu>
+                )}
+              </Popover>
+              <Popover label="Sort by" className={`text-tool ${viewSettings.sortBy === 'manual' ? '' : 'on'}`} width={180} button={<><ArrowUpDown size={13} /> {viewSettings.sortBy === 'manual' ? 'Sort' : SORTS[viewSettings.sortBy]}</>}>
+                {(close) => (
+                  <Menu title="Sort by">
+                    {(Object.keys(SORTS) as SortBy[]).map((key) => (
+                      <MenuItem key={key} selected={key === viewSettings.sortBy} onClick={() => { setView({ sortBy: key }); close(); }}>{SORTS[key]}</MenuItem>
+                    ))}
+                  </Menu>
+                )}
+              </Popover>
+            </>
+          )}
+        </div>
+        <Popover
+          label="Filters" width={380} className={`tool ${filterCount ? 'on' : ''}`}
+          button={<><ListFilter size={15} />{filterCount > 0 && filterCount}</>}
+        >
+          {() => <FilterPanel filters={filters} setFilters={setFilters} />}
+        </Popover>
+        <button className={`tool ${showClosed ? 'on' : ''}`} aria-pressed={showClosed} aria-label="Show closed" title="Show closed" onClick={() => setShowClosed(!showClosed)}>
+          <CircleCheck size={15} />{showClosed && <X size={12} />}
+        </button>
+        <button className={`tool ${showArchived ? 'on' : ''}`} aria-pressed={showArchived} aria-label="Show archived" title="Show archived" onClick={() => setShowArchived(!showArchived)}>
+          <Archive size={15} />{showArchived && <X size={12} />}
+        </button>
+        <button
+          className={`tool ${onlyMe ? 'on' : ''}`} aria-pressed={onlyMe} aria-label="Assigned to me" title="Assigned to me"
+          onClick={() => setFilters((f) => ({
+            ...f, rules: onlyMe ? f.rules.filter((r) => !isMine(r)) : [...f.rules, { field: 'assignee', op: 'is', values: [me.id] }],
+          }))}
+        >
+          <Avatar user={me} size={16} />
+        </button>
+        <span className="divider" />
+        <button className="btn primary new-task" onClick={() => setCreating(true)}><Plus size={15} /> Task</button>
+      </div>
+      <div className="view"><View /></div>
+      {creating && <CreateTaskDialog close={() => setCreating(false)} />}
+      {openId && <TaskModal key={openId} id={openId} hold={conflict !== null} close={() => setTask(null)} />}
+      {conflict && <ConflictDialog key={conflict.theirs} conflict={conflict} close={clearConflict} />}
+    </ListCtx.Provider>
+  );
+}
