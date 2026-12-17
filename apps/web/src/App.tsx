@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { useMe, useSpaces } from './api';
 import { LightboxHost } from './Lightbox';
+import { DocsPage } from './DocsPage';
 import { ListPage } from './ListPage';
 import { Login } from './Login';
 import { SettingsPage } from './settings/SettingsPage';
@@ -15,6 +16,8 @@ export function App() {
     <>
       <Routes>
         <Route element={<Shell me={me.data} />}>
+          <Route path="/docs" element={<DocsPage />} />
+          <Route path="/docs/:code" element={<DocsPage />} />
           <Route path="/settings/:page" element={<SettingsPage me={me.data} />} />
           <Route path="/l/:listId/:view" element={<ListPage me={me.data} />} />
           <Route path="*" element={<Home />} />

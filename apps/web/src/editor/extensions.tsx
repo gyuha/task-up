@@ -203,13 +203,14 @@ const Mention = (source: MentionSource) => Node.create({
   },
 });
 
-export type UploadFile = (file: File) => Promise<{ id: number; name: string; mime: string } | undefined>;
+export type UploadFile = (file: File) => Promise<{ id: number; name: string; mime: string; url?: string } | undefined>;
 
-type Saved = { id: number; name: string; mime: string };
+/** url은 첨부가 아닌 곳(Docs)에 올린 파일의 주소다. */
+type Saved = { id: number; name: string; mime: string; url?: string };
 
 /** 올라간 파일을 본문에 어떻게 보일지: 이미지·영상은 그대로, 나머지는 내려받는 링크. */
-export function mediaContent({ id, name, mime }: Saved): JSONContent {
-  const src = `/api/attachments/${id}`;
+export function mediaContent({ id, name, mime, url }: Saved): JSONContent {
+  const src = url ?? `/api/attachments/${id}`;
   if (/^image\/(png|jpeg|gif|webp)$/.test(mime)) return { type: 'image', attrs: { src, alt: name } };
   if (/^video\/(mp4|webm)$/.test(mime)) return { type: 'video', attrs: { src, title: name } };
   return { type: 'text', text: name, marks: [{ type: 'link', attrs: { href: src } }] };
@@ -354,11 +355,11 @@ export function slashItems(upload: UploadFile): SlashItem[] {
 }
 
 /** 빈 줄이나 공백 뒤에 `/`를 치면 블록 메뉴를 연다. */
-function Slash(upload: UploadFile) {
+function Slash(upload: UploadFile, extra: SlashItem[] = []) {
   return Extension.create({
     name: 'slashMenu',
     addProseMirrorPlugins() {
-      const all = slashItems(upload);
+      const all = [...slashItems(upload), ...extra];
       return [Suggestion<SlashItem, SlashItem>({
         editor: this.editor,
         pluginKey: new PluginKey('slashMenu'),
@@ -403,7 +404,10 @@ function Slash(upload: UploadFile) {
   });
 }
 
-export function editorExtensions(upload: UploadFile, mentions: MentionSource, placeholder = "Add description, or type '/' for commands") {
+/** 편집기를 쓰는 화면이 더하는 블록과 `/` 메뉴 항목(Docs의 연결된 데이터베이스 보기 등) */
+export type EditorExtras = { extensions?: Node[]; slash?: SlashItem[] };
+
+export function editorExtensions(upload: UploadFile, mentions: MentionSource, placeholder = "Add description, or type '/' for commands", extras: EditorExtras = {}) {
   return [
     StarterKit.configure({ heading: { levels: [1, 2, 3] }, link: { openOnClick: false, autolink: true, HTMLAttributes: { target: '_blank', rel: 'noreferrer' } } }),
     TaskList, TaskItem.configure({ nested: true }),
@@ -412,6 +416,7 @@ export function editorExtensions(upload: UploadFile, mentions: MentionSource, pl
     TextStyle, Color, BackgroundColor, TextAlign.configure({ types: ['heading', 'paragraph'] }),
     Video, Banner, Columns, Column, Button,
     Placeholder.configure({ placeholder: ({ node }) => (node.type.name === 'detailsSummary' ? 'Toggle title' : placeholder) }),
-    Slash(upload), Mention(mentions), DropFiles(upload), ImageViewer,
+    Slash(upload, extras.slash), Mention(mentions), DropFiles(upload), ImageViewer,
+    ...(extras.extensions ?? []),
   ];
 }

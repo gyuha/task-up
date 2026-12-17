@@ -1,9 +1,10 @@
-import { CircleDashed, Ellipsis, LayoutGrid, ListChecks, LogOut, Pencil, Plus, Search, Settings, Trash2 } from 'lucide-react';
+import { CircleDashed, Ellipsis, FileText, LayoutGrid, ListChecks, LogOut, Pencil, Plus, Search, Settings, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useMatch, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useSend, useSpaces, useWorkspace, type Space, type TaskList, type Account } from './api';
 import { Menu, MenuItem } from './fields';
 import { useConnection, useLive } from './live';
+import { DocsNav } from './docs/DocsNav';
 import { SettingsNav } from './settings/SettingsPage';
 import { StatusEditor } from './StatusEditor';
 import { Avatar, NameDialog, Popover } from './ui';
@@ -19,6 +20,7 @@ export function Shell({ me }: { me: Account }) {
   const navigate = useNavigate();
   const { view = 'list', listId } = useParams();
   const inSettings = useMatch('/settings/:page') !== null;
+  const inDocs = useMatch('/docs/*') !== null;
   const [naming, setNaming] = useState<Naming | null>(null);
   const [editingStatuses, setEditingStatuses] = useState<number | null>(null);
 
@@ -52,11 +54,12 @@ export function Shell({ me }: { me: Account }) {
           )}
         </Popover>
       </header>
-      <nav className="rail" aria-label="Main"><Link to="/" className={`rail-item${inSettings ? '' : ' on'}`}><span><LayoutGrid size={18} /></span>Space</Link>
+      <nav className="rail" aria-label="Main"><Link to="/" className={`rail-item${inSettings || inDocs ? '' : ' on'}`}><span><LayoutGrid size={18} /></span>Space</Link>
+        <Link to="/docs" className={`rail-item${inDocs ? ' on' : ''}`}><span><FileText size={18} /></span>Docs</Link>
         <Link to="/settings/general" className={`rail-item rail-settings${inSettings ? ' on' : ''}`}><span><Settings size={18} /></span>Settings</Link>
       </nav>
       <div className="frame">
-        {inSettings ? <SettingsNav me={me} /> : <aside className="sidebar">
+        {inDocs ? <DocsNav /> : inSettings ? <SettingsNav me={me} /> : <aside className="sidebar">
           <div className="sidebar-head">
             Space
             <button className="btn icon" aria-label="New Space" title="New Space" onClick={newSpace}><Plus size={16} /></button>

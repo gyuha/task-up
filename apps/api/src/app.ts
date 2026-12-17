@@ -6,6 +6,7 @@ import cookieParser from 'cookie-parser';
 import { AdminController, AdminService } from './admin.js';
 import { AuthController, AuthGuard, AuthService } from './auth.js';
 import { dbFile } from './config.js';
+import { DocsController, DocsService } from './docs.js';
 import { CodeSubscriber, entities, newCode, Task, TaskList } from './entities.js';
 import { Live } from './live.js';
 import { SpacesController, SpacesService } from './spaces.js';
@@ -35,8 +36,8 @@ export class CodeBackfill implements OnApplicationBootstrap {
     TypeOrmModule.forRoot({ type: 'better-sqlite3', database: dbFile, entities, subscribers: [CodeSubscriber], synchronize: true }),
     TypeOrmModule.forFeature(entities),
   ],
-  controllers: [AdminController, AuthController, SpacesController, TasksController],
-  providers: [Live, CodeBackfill, AdminService, AuthService, SpacesService, TasksService, { provide: APP_GUARD, useClass: AuthGuard }],
+  controllers: [AdminController, AuthController, DocsController, SpacesController, TasksController],
+  providers: [Live, CodeBackfill, AdminService, AuthService, DocsService, SpacesService, TasksService, { provide: APP_GUARD, useClass: AuthGuard }],
 })
 export class AppModule {}
 
