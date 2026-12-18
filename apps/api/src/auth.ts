@@ -1,6 +1,6 @@
 import {
-  BadRequestException, Body, CanActivate, ConflictException, Controller, createParamDecorator, ExecutionContext, ForbiddenException, Get,
-  HttpCode, Injectable, Patch, Post, Req, Res, SetMetadata, UnauthorizedException,
+  BadRequestException, Body, CanActivate, ConflictException, Controller, createParamDecorator, Delete, ExecutionContext, ForbiddenException, Get,
+  HttpCode, Injectable, NotFoundException, Param, ParseIntPipe, Patch, Post, Req, Res, SetMetadata, UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -10,7 +10,7 @@ import type { CookieOptions, Request, Response } from 'express';
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { In, LessThan, Repository } from 'typeorm';
-import { Session, Setting, User } from './entities.js';
+import { ApiKey, Session, Setting, User } from './entities.js';
 import { Live } from './live.js';
 import { SpacesService } from './spaces.js';
 import { trim } from './util.js';
@@ -55,6 +55,10 @@ class PasswordDto {
   @IsString() @MinLength(8) @MaxLength(200) next: string;
 }
 
+class CreateApiKeyDto {
+  @trim @IsString() @IsNotEmpty() @MaxLength(80) name: string;
+}
+
 type AuthedRequest = Request & { user: User };
 
 export const Public = () => SetMetadata('public', true);
@@ -67,6 +71,7 @@ export class AuthService {
   constructor(
     @InjectRepository(User) private users: Repository<User>,
     @InjectRepository(Session) private sessions: Repository<Session>,
+    @InjectRepository(ApiKey) private apiKeys: Repository<ApiKey>,
     @InjectRepository(Setting) private settings: Repository<Setting>,
     private spaces: SpacesService,
     private live: Live,
@@ -159,6 +164,33 @@ export class AuthService {
     for (const { tokenHash } of await this.sessions.find({ where: { userId } })) this.live.disconnect(tokenHash);
     await this.sessions.delete({ userId });
   }
+
+  listApiKeys(userId: number) {
+    return this.apiKeys.find({ where: { userId }, order: { id: 'DESC' } });
+  }
+
+  async createApiKey(userId: number, dto: CreateApiKeyDto) {
+    const raw = `tup_${randomBytes(24).toString('hex')}`;
+    const prefix = raw.slice(0, 12);
+    const saved = await this.apiKeys.save(
+      this.apiKeys.create({ userId, name: dto.name, prefix, keyHash: sha256(raw) }),
+    );
+    return { id: saved.id, name: saved.name, prefix: saved.prefix, key: raw, createdAt: saved.createdAt };
+  }
+
+  async revokeApiKey(userId: number, id: number) {
+    const res = await this.apiKeys.delete({ id, userId });
+    if (!res.affected) throw new NotFoundException('API key not found');
+  }
+
+  async userForApiKey(rawKey: string | undefined) {
+    if (!rawKey) return null;
+    const found = await this.apiKeys.findOne({ where: { keyHash: sha256(rawKey) }, relations: { user: true } });
+    if (!found || found.user.status !== 'active') return null;
+    const seen = found.lastUsedAt?.getTime() ?? 0;
+    if (Date.now() - seen > 60_000) await this.apiKeys.update(found.id, { lastUsedAt: new Date() });
+    return found.user;
+  }
 }
 
 @Injectable()
@@ -168,7 +200,10 @@ export class AuthGuard implements CanActivate {
   async canActivate(ctx: ExecutionContext) {
     if (this.reflector.getAllAndOverride<boolean>('public', [ctx.getHandler(), ctx.getClass()])) return true;
     const req = ctx.switchToHttp().getRequest<AuthedRequest>();
-    const user = await this.auth.userFor(req.cookies[COOKIE]);
+    const authHeader = req.headers.authorization;
+    const bearer = typeof authHeader === 'string' && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : undefined;
+    const headerKey = bearer || (typeof req.headers['x-api-key'] === 'string' ? req.headers['x-api-key'].trim() : undefined);
+    const user = headerKey ? await this.auth.userForApiKey(headerKey) : await this.auth.userFor(req.cookies[COOKIE]);
     if (!user) throw new UnauthorizedException();
     req.user = user;
     return true;
@@ -220,5 +255,20 @@ export class AuthController {
   @Get('users')
   members() {
     return this.auth.members();
+  }
+
+  @Get('auth/api-keys')
+  listApiKeys(@CurrentUser() user: User) {
+    return this.auth.listApiKeys(user.id);
+  }
+
+  @Post('auth/api-keys')
+  createApiKey(@CurrentUser() user: User, @Body() dto: CreateApiKeyDto) {
+    return this.auth.createApiKey(user.id, dto);
+  }
+
+  @Delete('auth/api-keys/:id') @HttpCode(204)
+  revokeApiKey(@CurrentUser() user: User, @Param('id', ParseIntPipe) id: number) {
+    return this.auth.revokeApiKey(user.id, id);
   }
 }

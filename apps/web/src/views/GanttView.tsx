@@ -2,6 +2,7 @@ import { ChevronDown, List } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { Task } from '../api';
 import { useList } from '../context';
+import { tr } from '../i18n';
 import { addDays, dayOfMonth, diffDays, monthLabel, shortDate, today, weekday, weekdayShort } from '../dates';
 import { DateField } from '../fields';
 import { StatusIcon } from '../ui';
@@ -24,11 +25,11 @@ export function GanttView() {
   return (
     <div className="scroll gantt">
       <ViewTools>
-        <button className="text-tool" onClick={toToday}>Today</button>
-        <Segmented label="Time scale" options={{ day: 'Day', week: 'Week', month: 'Month' }} value={scale} onChange={(s) => setWidth(SCALES[s])} />
+        <button className="text-tool" onClick={toToday}>{tr('today')}</button>
+        <Segmented label={tr('timeScale')} options={{ day: tr('day'), week: tr('week'), month: tr('month') }} value={scale} onChange={(s) => setWidth(SCALES[s])} />
       </ViewTools>
       <div className="gantt-left">
-        <div className="gantt-head"><span>Name</span><span>Due Date</span></div>
+        <div className="gantt-head"><span>{tr('name')}</span><span>{tr('col_dueDate')}</span></div>
         <div className="gantt-row group-row"><ChevronDown size={14} /><List size={15} /><b>{list.name}</b></div>
         {rows.map((t) => (
           <div key={t.id} className="gantt-row" data-task={t.title} onClick={() => openTask(t.id)}>
@@ -61,7 +62,7 @@ export function GanttView() {
               const top = (i + 1) * ROW;
               return (
                 <div
-                  key={t.id} className="gantt-lane" style={{ top, height: ROW }} title={spanOf(t) ? undefined : 'Click to schedule'}
+                  key={t.id} className="gantt-lane" style={{ top, height: ROW }} title={spanOf(t) ? undefined : tr('clickToSchedule')}
                   onClick={(e) => {
                     if (spanOf(t)) return;
                     const day = addDays(first, Math.floor((e.clientX - e.currentTarget.getBoundingClientRect().left) / width));

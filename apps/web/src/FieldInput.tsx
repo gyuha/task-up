@@ -2,16 +2,17 @@ import { Calendar, CircleChevronDown, ExternalLink, Hash, Link as LinkIcon, Squa
 import { useState } from 'react';
 import type { CustomField, FieldType, FieldValue } from './api';
 import { Menu, MenuItem } from './fields';
+import { tr, trf } from './i18n';
 import { showToast } from './toast';
 import { Popover } from './ui';
 
 export const FIELD_TYPES: Record<FieldType, { label: string; icon: LucideIcon }> = {
-  text: { label: 'Text', icon: Type },
-  number: { label: 'Number', icon: Hash },
-  dropdown: { label: 'Dropdown', icon: CircleChevronDown },
-  checkbox: { label: 'Checkbox', icon: SquareCheck },
-  date: { label: 'Date', icon: Calendar },
-  url: { label: 'URL', icon: LinkIcon },
+  text: { get label() { return tr('ft_text'); }, icon: Type },
+  number: { get label() { return tr('ft_number'); }, icon: Hash },
+  dropdown: { get label() { return tr('ft_dropdown'); }, icon: CircleChevronDown },
+  checkbox: { get label() { return tr('ft_checkbox'); }, icon: SquareCheck },
+  date: { get label() { return tr('ft_date'); }, icon: Calendar },
+  url: { get label() { return tr('ft_url'); }, icon: LinkIcon },
 };
 
 const URL_VALUE = /^https?:\/\/\S+$/;
@@ -38,17 +39,17 @@ export function FieldInput({ field, value, onChange, className }: {
     return (
       <Popover
         label={field.name} className={className} width={220}
-        button={current ? <span className="tag" style={{ background: current.color }}>{current.name}</span> : <span className="muted">Empty</span>}
+        button={current ? <span className="tag" style={{ background: current.color }}>{current.name}</span> : <span className="muted">{tr('empty')}</span>}
       >
         {(close) => (
           <Menu title={field.name}>
-            {field.options.length === 0 && <p className="muted field-empty">No options yet. Add them in Edit fields.</p>}
+            {field.options.length === 0 && <p className="muted field-empty">{tr('noOptions')}</p>}
             {field.options.map((o) => (
               <MenuItem key={o.id} selected={o.id === value} onClick={() => { onChange(o.id); close(); }}>
                 <span className="tag" style={{ background: o.color }}>{o.name}</span>
               </MenuItem>
             ))}
-            {current && <MenuItem onClick={() => { onChange(null); close(); }}><X size={14} /> Clear</MenuItem>}
+            {current && <MenuItem onClick={() => { onChange(null); close(); }}><X size={14} /> {tr('clear')}</MenuItem>}
           </Menu>
         )}
       </Popover>
@@ -74,19 +75,19 @@ export function FieldInput({ field, value, onChange, className }: {
     const next = draft.trim();
     if (next === text) return;
     if (next === '') return onChange(null);
-    if (field.type === 'number') return Number.isFinite(Number(next)) ? onChange(Number(next)) : showToast(`${field.name} must be a number`);
-    if (field.type === 'url' && !URL_VALUE.test(next)) return showToast(`${field.name} must be a link starting with http:// or https://`);
+    if (field.type === 'number') return Number.isFinite(Number(next)) ? onChange(Number(next)) : showToast(trf('mustBeNumber', field.name));
+    if (field.type === 'url' && !URL_VALUE.test(next)) return showToast(trf('mustBeLink', field.name));
     onChange(next);
   };
   return (
     <div className={`${className} field-input`} onClick={stop}>
       <input
-        type={field.type === 'number' ? 'number' : 'text'} step="any" aria-label={field.name} maxLength={2000} value={draft ?? text} placeholder="Empty"
+        type={field.type === 'number' ? 'number' : 'text'} step="any" aria-label={field.name} maxLength={2000} value={draft ?? text} placeholder={tr('empty')}
         onChange={(e) => setDraft(e.target.value)} onBlur={commit}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur(); }}
       />
       {field.type === 'url' && URL_VALUE.test(text) && (
-        <a href={text} target="_blank" rel="noreferrer" aria-label={`Open ${field.name}`} title="Open link"><ExternalLink size={13} /></a>
+        <a href={text} target="_blank" rel="noreferrer" aria-label={trf('openField', field.name)} title={tr('openLink')}><ExternalLink size={13} /></a>
       )}
     </div>
   );

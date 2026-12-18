@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { Status, Tag, User } from './api';
+import { useI18n } from './i18n';
 
 export function Popover({ button, children, label, className = 'plain', width }: {
   button: ReactNode;
@@ -80,14 +81,15 @@ export function Dialog({ title, close, children }: { title: string; close: () =>
 export function NameDialog({ title, initial = '', submit, close }: {
   title: string; initial?: string; submit: (name: string) => void; close: () => void;
 }) {
+  const { t } = useI18n();
   const [name, setName] = useState(initial);
   return (
     <Dialog title={title} close={close}>
       <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) { submit(name.trim()); close(); } }}>
-        <input className="input" autoFocus aria-label="Name" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
+        <input className="input" autoFocus aria-label={t('name')} maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
         <div className="dialog-actions">
-          <button type="button" className="btn" onClick={close}>Cancel</button>
-          <button className="btn primary" disabled={!name.trim()}>Save</button>
+          <button type="button" className="btn" onClick={close}>{t('cancel')}</button>
+          <button className="btn primary" disabled={!name.trim()}>{t('save')}</button>
         </div>
       </form>
     </Dialog>

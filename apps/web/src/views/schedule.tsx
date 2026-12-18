@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from 'react';
 import type { Patch, Task } from '../api';
 import { useList } from '../context';
+import { tr } from '../i18n';
 import { addDays, diffDays, today, weekday } from '../dates';
 
 /** 한쪽 날짜만 있으면 하루짜리 일정으로 본다. */
@@ -78,18 +79,19 @@ export function Bar({ task, dayWidth, first, top, height }: {
       onKeyDown={(e) => { if (e.key === 'Enter') openTask(task.id); }} onClick={(e) => e.stopPropagation()}
     >
       <span className="ellipsis">{task.title}</span>
-      <i className="bar-handle" aria-label="Resize" onPointerDown={down('resize')} />
+      <i className="bar-handle" aria-label={tr('resize')} onPointerDown={down('resize')} />
     </div>
   );
 }
 
-export const isWeekend = (day: string) => weekday(day) === 0 || weekday(day) === 6;
+export const isWeekend
+ = (day: string) => weekday(day) === 0 || weekday(day) === 6;
 
 export function Zoom({ width, setWidth, min, max }: { width: number; setWidth: (w: number) => void; min: number; max: number }) {
   return (
     <div className="zoom">
-      <button aria-label="Zoom in" disabled={width >= max} onClick={() => setWidth(Math.min(max, width * 1.5))}>+</button>
-      <button aria-label="Zoom out" disabled={width <= min} onClick={() => setWidth(Math.max(min, width / 1.5))}>−</button>
+      <button aria-label={tr('zoomIn')} disabled={width >= max} onClick={() => setWidth(Math.min(max, width * 1.5))}>+</button>
+      <button aria-label={tr('zoomOut')} disabled={width <= min} onClick={() => setWidth(Math.max(min, width / 1.5))}>−</button>
     </div>
   );
 }
