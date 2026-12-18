@@ -22,6 +22,20 @@ task seed   # 선택: 예제 데이터
 task dev
 ```
 
+### 관리자 계정
+
+첫 가입자는 자동으로 관리자가 됩니다. 이후에 관리자를 만들거나 기존 사용자를 관리자로 올리려면 CLI를 씁니다. 빠진 값은 대화형으로 묻고, 이미 있는 이메일이면 관리자로 지정하고 활성화합니다.
+
+```bash
+pnpm create-admin --email admin@example.com --name 관리자
+task create-admin -- --email admin@example.com --name 관리자
+
+# 기존 사용자를 관리자로 올리기만 (없는 이메일이면 오류)
+pnpm create-admin --email user@example.com --promote
+```
+
+서버와 같은 `DATA_DIR`(기본 `apps/api/data`)을 대상으로 실행합니다.
+
 ## 기능
 
 - 뷰: List, Board, Table, Calendar, Gantt, Timeline

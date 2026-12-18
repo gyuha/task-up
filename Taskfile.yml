@@ -42,6 +42,12 @@ tasks:
     cmds:
       - pnpm seed
 
+  create-admin:
+    desc: '관리자 계정 생성/승격 (예: task create-admin -- --email a@b.co --name 관리자)'
+    interactive: true
+    cmds:
+      - pnpm create-admin {{.CLI_ARGS}}
+
   test:api:
     desc: API 단위/통합 테스트 (vitest)
     cmds:
@@ -70,6 +76,16 @@ tasks:
       - task: test:api
       - task: test:e2e
       - task: test:layout
+
+  release:
+    desc: '운영 Mac(fixdrawer-prod)에 배포 — bare 저장소로 SSH push 후 운영 Mac에서 빌드·pm2 교체 (https://task.gyuha.com). 자세한 내용은 DEPLOY.md'
+    cmds:
+      - scripts/release.sh
+
+  release:dry-run:
+    desc: '배포 사전 검사만 (push·원격 실행 없음)'
+    cmds:
+      - scripts/release.sh --dry-run
 
   clean:
     desc: 빌드 산출물과 테스트 결과 삭제 (node_modules, data 제외)

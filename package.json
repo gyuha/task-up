@@ -7,6 +7,7 @@
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck && tsc --noEmit -p e2e",
     "seed": "pnpm --filter api seed",
+    "create-admin": "pnpm --filter api create-admin",
     "test:api": "pnpm --filter api test",
     "test:e2e": "playwright test core views realtime features relations fields editor approval docs ime",
     "test:layout": "playwright test layout"

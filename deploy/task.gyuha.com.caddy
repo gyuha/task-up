@@ -1,0 +1,16 @@
+# 운영 Mac의 /opt/homebrew/etc/caddy/sites/task.gyuha.com.caddy 참조본.
+# 웹은 current 링크의 정적 빌드를 직접 서빙하고, /api(WebSocket /api/live 포함)만 API 로 프록시한다.
+# Host 헤더는 그대로 전달된다 — API 의 WebSocket 출처 검사가 Origin 과 Host 를 비교한다.
+task.gyuha.com {
+  encode zstd gzip
+
+  handle /api/* {
+    reverse_proxy 127.0.0.1:4310
+  }
+
+  handle {
+    root * /Users/gyuha/workspace/task-up-production/current/apps/web/dist
+    try_files {path} /index.html
+    file_server
+  }
+}
