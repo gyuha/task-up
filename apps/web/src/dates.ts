@@ -1,4 +1,6 @@
 /** 날짜는 모두 'YYYY-MM-DD' 문자열로 다루고, 계산만 UTC로 한다. */
+import { currentLocale, tr } from './i18n';
+
 const DAY = 86_400_000;
 const pad = (n: number) => String(n).padStart(2, '0');
 const toUtc = (s: string) => {
@@ -20,12 +22,18 @@ export const addMonths = (s: string, n: number) => {
 };
 
 const format = (options: Intl.DateTimeFormatOptions) => {
-  const f = new Intl.DateTimeFormat('en-US', { ...options, timeZone: 'UTC' });
-  return (s: string) => f.format(toUtc(s));
+  const cache = new Map<string, Intl.DateTimeFormat>();
+  return (s: string) => {
+    const locale = currentLocale();
+    let f = cache.get(locale);
+    if (!f) cache.set(locale, f = new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' }));
+    return f.format(toUtc(s));
+  };
 };
 export const monthLabel = format({ month: 'long', year: 'numeric' });
 export const shortDate = format({ month: 'short', day: 'numeric' });
 export const weekdayShort = format({ weekday: 'short' });
+export const weekdayLong = format({ weekday: 'long' });
 export const longDate = format({ weekday: 'long', month: 'long', day: 'numeric' });
 
 /** 해당 달을 포함하는 주 단위 날짜 목록. 일요일에 시작한다. */
@@ -39,8 +47,8 @@ export function monthGrid(month: string) {
 
 export function dueLabel(s: string) {
   const diff = diffDays(s, today());
-  if (diff === 0) return 'Today';
-  if (diff === 1) return 'Tomorrow';
-  if (diff === -1) return 'Yesterday';
+  if (diff === 0) return tr('today');
+  if (diff === 1) return tr('tomorrow');
+  if (diff === -1) return tr('yesterday');
   return shortDate(s);
 }

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { CustomField, Patch, Status, Task, User } from './api';
+import { tr } from './i18n';
 import { addDays, dueLabel, today, weekday } from './dates';
 
 export const GROUPS = { status: 'Status', assignee: 'Assignee', priority: 'Priority', dueDate: 'Due date' };
@@ -65,9 +66,9 @@ export function groupTasks(tasks: Task[], by: GroupBy, { statuses, users, priori
       const dated = tasks.filter((t) => t.dueDate).map((t) => t.dueDate!);
       const days = [...new Set(dated.filter((d) => d >= now))].sort();
       return [
-        { key: 'd-', name: 'Overdue', patch: {}, tasks: tasks.filter((t) => t.dueDate && t.dueDate < now) },
+        { key: 'd-', name: tr('overdue'), patch: {}, tasks: tasks.filter((t) => t.dueDate && t.dueDate < now) },
         ...days.map((d) => ({ key: `d${d}`, name: dueLabel(d), patch: { dueDate: d }, tasks: tasks.filter((t) => t.dueDate === d) })),
-        { key: 'd0', name: 'No due date', patch: {}, tasks: tasks.filter((t) => !t.dueDate) },
+        { key: 'd0', name: tr('noDueDate'), patch: {}, tasks: tasks.filter((t) => !t.dueDate) },
       ];
     }
   }

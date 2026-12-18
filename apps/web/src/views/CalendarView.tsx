@@ -3,13 +3,14 @@ import { useState } from 'react';
 import type { Task } from '../api';
 import { useList } from '../context';
 import { CreateTaskDialog } from '../CreateTask';
-import { addDays, addMonths, dayOfMonth, diffDays, monthGrid, monthLabel, shortDate, today, weekday } from '../dates';
+import { addDays, addMonths, dayOfMonth, diffDays, monthGrid, monthLabel, shortDate, today, weekday, weekdayLong } from '../dates';
 import { isOverdue } from '../fields';
+import { tr } from '../i18n';
 import { StatusIcon } from '../ui';
 import { isWeekend, shiftDates, spanOf } from './schedule';
 import { Segmented, ViewTools } from './ViewTools';
 
-const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const WEEKDAYS = Array.from({ length: 7 }, (_, i) => addDays('2023-01-01', i));
 const MAX_VISIBLE = 3;
 
 export function CalendarView() {
@@ -50,14 +51,14 @@ export function CalendarView() {
   return (
     <div className="calendar">
       <ViewTools>
-        <button className="text-tool" onClick={() => setDate(now)}>Today</button>
-        <button className="tool" aria-label={`Previous ${period}`} onClick={() => go(-1)}><ChevronLeft size={17} /></button>
-        <button className="tool" aria-label={`Next ${period}`} onClick={() => go(1)}><ChevronRight size={17} /></button>
+        <button className="text-tool" onClick={() => setDate(now)}>{tr('today')}</button>
+        <button className="tool" aria-label={tr(period === 'week' ? 'prevWeek' : 'prevMonth')} onClick={() => go(-1)}><ChevronLeft size={17} /></button>
+        <button className="tool" aria-label={tr(period === 'week' ? 'nextWeek' : 'nextMonth')} onClick={() => go(1)}><ChevronRight size={17} /></button>
         <span className="month-title">{period === 'week' ? `${shortDate(days[0])} – ${shortDate(days[6])}` : monthLabel(date)}</span>
-        <Segmented label="Period" options={{ month: 'Month', week: 'Week' }} value={period} onChange={setPeriod} />
+        <Segmented label={tr('period')} options={{ month: tr('month'), week: tr('week') }} value={period} onChange={setPeriod} />
       </ViewTools>
       <div className="calendar-main">
-        <div className="calendar-week-head">{WEEKDAYS.map((d) => <span key={d}>{d}</span>)}</div>
+        <div className="calendar-week-head">{WEEKDAYS.map((d) => <span key={d}>{weekdayLong(d)}</span>)}</div>
         <div className="calendar-grid">
           {days.map((day) => {
             const events = tasks.filter((t) => { const s = spanOf(t); return s && s.start <= day && day <= s.end; });
@@ -85,13 +86,13 @@ export function CalendarView() {
       </div>
       {side && (
         <aside className="calendar-panel" aria-label={side}>
-          <header><b>{side === 'overdue' ? 'Overdue' : 'Unscheduled'}</b><button className="tool" aria-label="Close panel" onClick={() => setSide(null)}><X size={15} /></button></header>
+          <header><b>{tr(side)}</b><button className="tool" aria-label={tr('closePanel')} onClick={() => setSide(null)}><X size={15} /></button></header>
           {sideTasks.map((t) => chip(t, side === 'overdue' ? t.dueDate : null))}
         </aside>
       )}
       <div className="calendar-side">
-        <button aria-pressed={side === 'unscheduled'} onClick={() => setSide(side === 'unscheduled' ? null : 'unscheduled')}><b>{unscheduled.length}</b> Unscheduled</button>
-        <button aria-pressed={side === 'overdue'} onClick={() => setSide(side === 'overdue' ? null : 'overdue')}><b className="overdue">{overdue.length}</b> Overdue</button>
+        <button aria-pressed={side === 'unscheduled'} onClick={() => setSide(side === 'unscheduled' ? null : 'unscheduled')}><b>{unscheduled.length}</b> {tr('unscheduled')}</button>
+        <button aria-pressed={side === 'overdue'} onClick={() => setSide(side === 'overdue' ? null : 'overdue')}><b className="overdue">{overdue.length}</b> {tr('overdue')}</button>
       </div>
       {createOn && <CreateTaskDialog preset={{ dueDate: createOn }} close={() => setCreateOn(null)} />}
     </div>

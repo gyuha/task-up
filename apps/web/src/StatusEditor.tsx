@@ -1,9 +1,10 @@
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useSend, useSpaces, type Status } from './api';
+import { tr, trf } from './i18n';
 import { Dialog } from './ui';
 
-const TYPES = { open: 'Not started', active: 'Active', done: 'Done', closed: 'Closed' };
+const TYPES = ['open', 'active', 'done', 'closed'];
 
 export function StatusEditor({ spaceId, close }: { spaceId: number; close: () => void }) {
   const space = useSpaces().data?.find((s) => s.id === spaceId);
@@ -13,8 +14,9 @@ export function StatusEditor({ spaceId, close }: { spaceId: number; close: () =>
   const { statuses } = space;
   const patch = (s: Status, body: object) => send.mutate(['PATCH', `statuses/${s.id}`, body]);
   return (
-    <Dialog title={`Statuses in ${space.name}`} close={close}>
-      {Object.entries(TYPES).map(([type, label]) => {
+    <Dialog title={trf('statusesIn', space.name)} close={close}>
+      {TYPES.map((type) => {
+        const label = tr(`st_${type}`);
         const group = statuses.filter((s) => s.type === type);
         return (
           <section key={type} aria-label={label}>
@@ -24,9 +26,9 @@ export function StatusEditor({ spaceId, close }: { spaceId: number; close: () =>
               return (
                 <div key={s.id} className="status-line">
                   {/* 색 선택창을 끌 때마다 저장하지 않도록 닫힐 때(blur) 보낸다. */}
-                  <input key={s.color} type="color" aria-label={`Color of ${s.name}`} defaultValue={s.color} onBlur={(e) => { if (e.target.value !== s.color) patch(s, { color: e.target.value }); }} />
+                  <input key={s.color} type="color" aria-label={trf('colorOf', s.name)} defaultValue={s.color} onBlur={(e) => { if (e.target.value !== s.color) patch(s, { color: e.target.value }); }} />
                   <input
-                    key={s.name} className="input grow" aria-label={`Name of ${s.name}`} maxLength={100} defaultValue={s.name}
+                    key={s.name} className="input grow" aria-label={trf('nameOf', s.name)} maxLength={100} defaultValue={s.name}
                     onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur(); }}
                     onBlur={(e) => {
                       const name = e.target.value.trim();
@@ -34,9 +36,9 @@ export function StatusEditor({ spaceId, close }: { spaceId: number; close: () =>
                       else if (name !== s.name) send.mutate(['PATCH', `statuses/${s.id}`, { name }], { onError: () => { e.target.value = s.name; } });
                     }}
                   />
-                  <button className="tool" aria-label={`Move ${s.name} up`} disabled={i === 0} onClick={() => patch(s, { position: at - 1 })}><ArrowUp size={14} /></button>
-                  <button className="tool" aria-label={`Move ${s.name} down`} disabled={i === group.length - 1} onClick={() => patch(s, { position: at + 1 })}><ArrowDown size={14} /></button>
-                  <button className="tool" aria-label={`Delete ${s.name}`} disabled={type === 'open' || type === 'closed'} onClick={() => setDeleting(s)}><Trash2 size={14} /></button>
+                  <button className="tool" aria-label={trf('moveUp', s.name)} disabled={i === 0} onClick={() => patch(s, { position: at - 1 })}><ArrowUp size={14} /></button>
+                  <button className="tool" aria-label={trf('moveDown', s.name)} disabled={i === group.length - 1} onClick={() => patch(s, { position: at + 1 })}><ArrowDown size={14} /></button>
+                  <button className="tool" aria-label={trf('deleteName', s.name)} disabled={type === 'open' || type === 'closed'} onClick={() => setDeleting(s)}><Trash2 size={14} /></button>
                 </div>
               );
             })}
@@ -44,7 +46,7 @@ export function StatusEditor({ spaceId, close }: { spaceId: number; close: () =>
           </section>
         );
       })}
-      <div className="dialog-actions"><button className="btn primary" onClick={close}>Done</button></div>
+      <div className="dialog-actions"><button className="btn primary" onClick={close}>{tr('done')}</button></div>
       {deleting && <DeleteStatus status={deleting} others={statuses.filter((s) => s.id !== deleting.id)} close={() => setDeleting(null)} />}
     </Dialog>
   );
@@ -54,7 +56,7 @@ function NewStatus({ label, add }: { label: string; add: (name: string) => Promi
   const [name, setName] = useState('');
   return (
     <form className="add-line" onSubmit={(e) => { e.preventDefault(); if (name.trim()) void add(name.trim()).then(() => setName(''), () => {}); }}>
-      <Plus size={15} /><input aria-label={`Add ${label} status`} placeholder="Add status" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
+      <Plus size={15} /><input aria-label={trf('addStatusIn', label)} placeholder={tr('addStatus')} maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
     </form>
   );
 }
@@ -63,15 +65,15 @@ function DeleteStatus({ status, others, close }: { status: Status; others: Statu
   const send = useSend();
   const [moveTo, setMoveTo] = useState(others.find((s) => s.type === status.type)?.id ?? others[0].id);
   return (
-    <Dialog title={`Delete “${status.name}”`} close={close}>
-      <label className="muted">Move its tasks to{' '}
-        <select aria-label="Move tasks to" value={moveTo} onChange={(e) => setMoveTo(Number(e.target.value))}>
+    <Dialog title={trf('deleteStatusTitle', status.name)} close={close}>
+      <label className="muted">{tr('moveTasksTo')}{' '}
+        <select aria-label={tr('moveTasksTo')} value={moveTo} onChange={(e) => setMoveTo(Number(e.target.value))}>
           {others.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
       </label>
       <div className="dialog-actions">
-        <button className="btn" onClick={close}>Cancel</button>
-        <button className="btn primary" onClick={() => send.mutate(['DELETE', `statuses/${status.id}?moveTo=${moveTo}`], { onSuccess: close })}>Delete status</button>
+        <button className="btn" onClick={close}>{tr('cancel')}</button>
+        <button className="btn primary" onClick={() => send.mutate(['DELETE', `statuses/${status.id}?moveTo=${moveTo}`], { onSuccess: close })}>{tr('deleteStatus')}</button>
       </div>
     </Dialog>
   );

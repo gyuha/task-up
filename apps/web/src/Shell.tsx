@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useMatch, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useSend, useSpaces, useWorkspace, type Space, type TaskList, type Account } from './api';
 import { Menu, MenuItem } from './fields';
+import { useI18n } from './i18n';
 import { useConnection, useLive } from './live';
-import { DocsNav } from './docs/DocsNav';
 import { SettingsNav } from './settings/SettingsPage';
 import { StatusEditor } from './StatusEditor';
 import { Avatar, NameDialog, Popover } from './ui';
@@ -14,6 +14,7 @@ type Naming = { title: string; initial?: string; submit: (name: string) => void 
 export function Shell({ me }: { me: Account }) {
   useConnection();
   const { online } = useLive();
+  const { t } = useI18n();
   const spaces = useSpaces();
   const workspace = useWorkspace();
   const send = useSend();
@@ -24,15 +25,15 @@ export function Shell({ me }: { me: Account }) {
   const [naming, setNaming] = useState<Naming | null>(null);
   const [editingStatuses, setEditingStatuses] = useState<number | null>(null);
 
-  const newSpace = () => setNaming({ title: 'New Space', submit: (name) => send.mutate(['POST', 'spaces', { name }]) });
+  const newSpace = () => setNaming({ title: t('newSpace'), submit: (name) => send.mutate(['POST', 'spaces', { name }]) });
   const newList = (space: Space) => setNaming({
-    title: 'New List',
+    title: t('newList'),
     submit: (name) => send.mutate(['POST', `spaces/${space.id}/lists`, { name }], {
       onSuccess: (list: TaskList) => navigate(`/l/${list.code}/list`),
     }),
   });
   const rename = (kind: 'Space' | 'List', path: string, initial: string) =>
-    setNaming({ title: `Rename ${kind}`, initial, submit: (name) => send.mutate(['PATCH', path, { name }]) });
+    setNaming({ title: kind === 'Space' ? t('renameSpace') : t('renameList'), initial, submit: (name) => send.mutate(['PATCH', path, { name }]) });
   // 열려 있던 리스트가 지워지면 ListPage가 홈으로 보낸다.
   const remove = (path: string, name: string) => {
     if (confirm(`Delete “${name}” and all of its tasks? This cannot be undone.`)) send.mutate(['DELETE', path]);
@@ -54,17 +55,17 @@ export function Shell({ me }: { me: Account }) {
           )}
         </Popover>
       </header>
-      <nav className="rail" aria-label="Main"><Link to="/" className={`rail-item${inSettings || inDocs ? '' : ' on'}`}><span><LayoutGrid size={18} /></span>Space</Link>
-        <Link to="/docs" className={`rail-item${inDocs ? ' on' : ''}`}><span><FileText size={18} /></span>Docs</Link>
-        <Link to="/settings/general" className={`rail-item rail-settings${inSettings ? ' on' : ''}`}><span><Settings size={18} /></span>Settings</Link>
+      <nav className="rail" aria-label="Main"><Link to="/" className={`rail-item${inSettings || inDocs ? '' : ' on'}`}><span><LayoutGrid size={18} /></span>{t('space')}</Link>
+        <Link to="/docs" className={`rail-item${inDocs ? ' on' : ''}`}><span><FileText size={18} /></span>{t('docs')}</Link>
+        <Link to="/settings/general" className={`rail-item rail-settings${inSettings ? ' on' : ''}`}><span><Settings size={18} /></span>{t('settings')}</Link>
       </nav>
       <div className="frame">
-        {inDocs ? <DocsNav /> : inSettings ? <SettingsNav me={me} /> : <aside className="sidebar">
+        {inDocs ? null : inSettings ? <SettingsNav me={me} /> : <aside className="sidebar">
           <div className="sidebar-head">
-            Space
-            <button className="btn icon" aria-label="New Space" title="New Space" onClick={newSpace}><Plus size={16} /></button>
+            {t('space')}
+            <button className="btn icon" aria-label={t('newSpace')} title={t('newSpace')} onClick={newSpace}><Plus size={16} /></button>
           </div>
-          <div className="sidebar-section">Spaces</div>
+          <div className="sidebar-section">{t('spaces')}</div>
           {spaces.data?.map((space) => (
             <div key={space.id}>
               <div className="side-row">
@@ -95,7 +96,7 @@ export function Shell({ me }: { me: Account }) {
               </div>
             </div>
           ))}
-          <button className="side-row muted" onClick={newSpace}><Plus size={16} /> New Space</button>
+          <button className="side-row muted" onClick={newSpace}><Plus size={16} /> {t('newSpace')}</button>
         </aside>}
         <main className="main"><Outlet /></main>
       </div>
@@ -106,13 +107,14 @@ export function Shell({ me }: { me: Account }) {
 }
 
 function RowMenu({ label, rename, remove, statuses }: { label: string; rename: () => void; remove: () => void; statuses?: () => void }) {
+  const { t } = useI18n();
   return (
     <Popover label={label} className="side-action on-hover" button={<Ellipsis size={16} />} width={180}>
       {(close) => (
         <Menu>
-          <MenuItem onClick={() => { close(); rename(); }}><Pencil size={14} /> Rename</MenuItem>
-          {statuses && <MenuItem onClick={() => { close(); statuses(); }}><CircleDashed size={14} /> Edit statuses</MenuItem>}
-          <MenuItem onClick={() => { close(); remove(); }}><Trash2 size={14} /> Delete</MenuItem>
+          <MenuItem onClick={() => { close(); rename(); }}><Pencil size={14} /> {t('rename')}</MenuItem>
+          {statuses && <MenuItem onClick={() => { close(); statuses(); }}><CircleDashed size={14} /> {t('editStatuses')}</MenuItem>}
+          <MenuItem onClick={() => { close(); remove(); }}><Trash2 size={14} /> {t('delete')}</MenuItem>
         </Menu>
       )}
     </Popover>

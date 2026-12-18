@@ -41,85 +41,14 @@ export class Setting {
   @Column() value: string;
 }
 
-/** Docs 페이지. 일반 페이지이거나 데이터베이스(kind)이고, 데이터베이스의 행은 그 데이터베이스를 부모로 둔 페이지다(inDb). */
+/** 워크스페이스의 Offidia 문서 전체(JSON)를 저장한다. */
 @Entity()
-export class DocPage {
-  @PrimaryGeneratedColumn() id: number;
-  @Column('varchar', { length: 5, nullable: true, unique: true }) code: string | null;
-  @Column('int', { nullable: true }) parentId: number | null;
-  @Column('float', { default: 0 }) position: number;
-  @Column({ default: '' }) title: string;
-  @Column({ default: '' }) icon: string;
-  /** 'c:<색 이름>' 또는 'g:<그라디언트 이름>' */
-  @Column({ default: '' }) cover: string;
-  @Column({ default: 'sans' }) font: string;
-  @Column({ default: false }) fullWidth: boolean;
-  @Column('varchar', { default: 'page' }) kind: 'page' | 'database';
-  @Column({ default: false }) inDb: boolean;
-  /** TipTap 문서(JSON 문자열) */
-  @Column('text', { default: '' }) content: string;
-  /** 검색용으로 content에서 뽑은 글 */
-  @Column('text', { default: '' }) plain: string;
-  /** 데이터베이스 정의 { props, views } (JSON 문자열) */
-  @Column('text', { nullable: true }) db: string | null;
-  /** 데이터베이스 행의 속성 값 { 속성 id: 값 } (JSON 문자열) */
-  @Column('text', { default: '{}' }) props: string;
+export class OffidiaDoc {
+  @PrimaryColumn() id: number;
+  @Column('text') content: string;
   @Column({ default: 1 }) rev: number;
-  @Column('datetime', { nullable: true }) trashedAt: Date | null;
-  /** 함께 휴지통에 간 묶음의 대표 페이지 id. 복원은 이 묶음 단위로 한다. */
-  @Column('int', { nullable: true }) trashedWith: number | null;
-  @Column('int', { nullable: true }) createdById: number | null;
   @Column('int', { nullable: true }) updatedById: number | null;
-  @CreateDateColumn() createdAt: Date;
   @Column('datetime', { default: () => 'CURRENT_TIMESTAMP' }) updatedAt: Date;
-}
-
-@Entity()
-export class DocFavorite {
-  @PrimaryColumn() userId: number;
-  @PrimaryColumn() pageId: number;
-}
-
-@Entity()
-export class DocComment {
-  @PrimaryGeneratedColumn() id: number;
-  @Column() pageId: number;
-  @Column('int', { nullable: true }) parentId: number | null;
-  @Column() userId: number;
-  @Column('text') body: string;
-  @Column({ default: false }) resolved: boolean;
-  @CreateDateColumn() createdAt: Date;
-  @Column('datetime', { nullable: true }) editedAt: Date | null;
-}
-
-@Entity()
-export class DocVersion {
-  @PrimaryGeneratedColumn() id: number;
-  @Column() pageId: number;
-  @Column() title: string;
-  @Column('text') content: string;
-  @Column('int', { nullable: true }) createdById: number | null;
-  @CreateDateColumn() createdAt: Date;
-}
-
-@Entity()
-export class DocTemplate {
-  @PrimaryGeneratedColumn() id: number;
-  @Column() name: string;
-  @Column({ default: '' }) icon: string;
-  @Column('text') content: string;
-  @Column('int', { nullable: true }) createdById: number | null;
-}
-
-@Entity()
-export class DocAsset {
-  @PrimaryGeneratedColumn() id: number;
-  @Column() pageId: number;
-  @Column() name: string;
-  @Column() mime: string;
-  @Column() size: number;
-  @Column() file: string;
-  @CreateDateColumn() createdAt: Date;
 }
 
 @Entity()
@@ -128,6 +57,19 @@ export class Session {
   @Column() userId: number;
   @ManyToOne(() => User, { onDelete: 'CASCADE' }) user: Relation<User>;
   @Column('integer') expiresAt: number;
+}
+
+/** MCP 호스트 등 외부 클라이언트 인증용 API 키. 원문은 발급 시 한 번만 보여 주고 해시만 저장한다. */
+@Entity()
+export class ApiKey {
+  @PrimaryGeneratedColumn() id: number;
+  @Column() userId: number;
+  @ManyToOne(() => User, { onDelete: 'CASCADE' }) user: Relation<User>;
+  @Column() name: string;
+  @Column() prefix: string;
+  @Column({ unique: true, select: false }) keyHash: string;
+  @CreateDateColumn() createdAt: Date;
+  @Column('datetime', { nullable: true }) lastUsedAt: Date | null;
 }
 
 @Entity()
@@ -288,7 +230,7 @@ export class Attachment {
 export class CodeSubscriber implements EntitySubscriberInterface {
   async beforeInsert(event: InsertEvent<{ code?: string | null }>) {
     const target = event.metadata.target;
-    if (target !== Task && target !== TaskList && target !== DocPage) return;
+    if (target !== Task && target !== TaskList) return;
     const entity = event.entity;
     if (!entity || entity.code) return;
     do { entity.code = newCode(); } while (await event.manager.exists(target as typeof Task, { where: { code: entity.code } }));
@@ -296,5 +238,5 @@ export class CodeSubscriber implements EntitySubscriberInterface {
 }
 
 export const entities = [
-  User, Setting, DocPage, DocFavorite, DocComment, DocVersion, DocTemplate, DocAsset, Session, Space, Status, TaskList, Tag, CustomField, FieldValue, Task, Dependency, ChecklistItem, Comment, Activity, Attachment,
+  User, Setting, OffidiaDoc, Session, ApiKey, Space, Status, TaskList, Tag, CustomField, FieldValue, Task, Dependency, ChecklistItem, Comment, Activity, Attachment,
 ];

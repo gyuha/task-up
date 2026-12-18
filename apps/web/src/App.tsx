@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { useMe, useSpaces } from './api';
+import { I18nProvider } from './i18n';
 import { LightboxHost } from './Lightbox';
 import { DocsPage } from './DocsPage';
 import { ListPage } from './ListPage';
@@ -13,18 +14,18 @@ export function App() {
   if (me.isError && me.data === undefined) return <p className="page-message">Cannot reach the server. Start the API and reload.</p>;
   if (!me.data) return <Login />;
   return (
-    <>
+    <I18nProvider>
       <Routes>
         <Route element={<Shell me={me.data} />}>
           <Route path="/docs" element={<DocsPage />} />
-          <Route path="/docs/:code" element={<DocsPage />} />
+          <Route path="/docs/*" element={<DocsPage />} />
           <Route path="/settings/:page" element={<SettingsPage me={me.data} />} />
           <Route path="/l/:listId/:view" element={<ListPage me={me.data} />} />
           <Route path="*" element={<Home />} />
         </Route>
       </Routes>
       <LightboxHost />
-    </>
+    </I18nProvider>
   );
 }
 

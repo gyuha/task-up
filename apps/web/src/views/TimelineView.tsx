@@ -3,6 +3,7 @@ import { GripVertical, PanelRight, Search, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { Task } from '../api';
 import { useList } from '../context';
+import { tr } from '../i18n';
 import { addDays, dayOfMonth, monthLabel, today } from '../dates';
 import { StatusIcon } from '../ui';
 import { Bar, isWeekend, spanOf, useAxis, useTodayScroll, Zoom } from './schedule';
@@ -42,8 +43,8 @@ export function TimelineView() {
   return (
     <div className="timeline">
       <ViewTools>
-        <button className="text-tool" onClick={toToday}>Today</button>
-        {!panel && <button className="tool" aria-label="Open backlog" title="Backlog" onClick={() => setPanel(true)}><PanelRight size={15} /></button>}
+        <button className="text-tool" onClick={toToday}>{tr('today')}</button>
+        {!panel && <button className="tool" aria-label={tr('openBacklog')} title={tr('backlog')} onClick={() => setPanel(true)}><PanelRight size={15} /></button>}
       </ViewTools>
       <div className="timeline-scroll" ref={body}>
         <div style={{ width: days.length * width }} className="timeline-canvas">
@@ -76,10 +77,10 @@ export function TimelineView() {
       </div>
       <Zoom width={width} setWidth={setWidth} min={22} max={112.5} />
       {panel && (
-        <aside className="backlog" aria-label="Backlog">
-          <header><b>Backlog</b><button className="tool" aria-label="Close backlog" onClick={() => setPanel(false)}><X size={16} /></button></header>
-          <label className="backlog-search"><Search size={15} /><input aria-label="Search backlog" placeholder="Search for tasks" value={query} onChange={(e) => setQuery(e.target.value)} /></label>
-          <div className="muted backlog-count">{unscheduled.length} unscheduled</div>
+        <aside className="backlog" aria-label={tr('backlog')}>
+          <header><b>{tr('backlog')}</b><button className="tool" aria-label={tr('closeBacklog')} onClick={() => setPanel(false)}><X size={16} /></button></header>
+          <label className="backlog-search"><Search size={15} /><input aria-label={tr('searchBacklog')} placeholder={tr('searchForTasks')} value={query} onChange={(e) => setQuery(e.target.value)} /></label>
+          <div className="muted backlog-count">{unscheduled.length} {tr('unscheduled').toLowerCase()}</div>
           <div className="backlog-items">
             {backlog.map((t) => (
               <button key={t.id} data-task={t.title} draggable onDragStart={(e) => e.dataTransfer.setData('text/plain', String(t.id))} onClick={() => openTask(t.id)}>

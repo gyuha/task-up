@@ -1,5 +1,6 @@
 import { Injectable, Module, ValidationPipe, type OnApplicationBootstrap } from '@nestjs/common';
 import { APP_GUARD, NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { InjectDataSource, TypeOrmModule } from '@nestjs/typeorm';
 import { DataSource, IsNull } from 'typeorm';
 import cookieParser from 'cookie-parser';
@@ -42,7 +43,8 @@ export class CodeBackfill implements OnApplicationBootstrap {
 export class AppModule {}
 
 export async function createApp() {
-  const app = await NestFactory.create(AppModule, { logger: ['error', 'warn'] });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error', 'warn'] });
+  app.useBodyParser('json', { limit: '50mb' });
   app.setGlobalPrefix('api');
   app.use(cookieParser());
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));

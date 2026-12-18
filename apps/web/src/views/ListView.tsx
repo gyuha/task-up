@@ -3,6 +3,7 @@ import { useState, type CSSProperties, type DragEvent, type ReactNode } from 're
 import type { Patch, Task } from '../api';
 import { BulkBar } from '../BulkBar';
 import { useList } from '../context';
+import { useI18n } from '../i18n';
 import { BlockedIcon } from '../Dependencies';
 import { InlineCreate } from '../CreateTask';
 import { localDay, shortDate } from '../dates';
@@ -15,6 +16,8 @@ type Selection = { selected: number[]; toggleSelected: (id: number) => void };
 
 export function ListView() {
   const { tasks, statuses, users, view, setView, space } = useList();
+  const { t } = useI18n();
+  const label = (c: Column) => c in COLUMNS ? t(`col_${c}`) : columnLabel(c, space.fields);
   const [selected, setSelected] = useState<number[]>([]);
   const all = groupTasks(sortTasks(tasks, view.sortBy), view.groupBy, { statuses, users, priorities: PRIORITIES });
   const filled = all.filter((g) => g.tasks.length);
@@ -25,13 +28,13 @@ export function ListView() {
   return (
     <div className="scroll list-view" style={{ '--columns': view.columns.length } as CSSProperties}>
       <div className="list-grid list-head">
-        <span>Name</span>
-        {view.columns.map((c) => <span key={c}>{columnLabel(c, space.fields)}</span>)}
-        <Popover label="Add column" className="tool" width={200} button={<Plus size={14} />}>
+        <span>{t('name')}</span>
+        {view.columns.map((c) => <span key={c}>{label(c)}</span>)}
+        <Popover label={t('addColumn')} className="tool" width={200} button={<Plus size={14} />}>
           {() => (
-            <Menu title="Columns">
+            <Menu title={t('columns')}>
               {(Object.keys(COLUMNS) as (keyof typeof COLUMNS)[]).map((c) => (
-                <MenuItem key={c} selected={view.columns.includes(c)} onClick={() => setView({ columns: toggle(view.columns, c) })}>{COLUMNS[c as keyof typeof COLUMNS]}</MenuItem>
+                <MenuItem key={c} selected={view.columns.includes(c)} onClick={() => setView({ columns: toggle(view.columns, c) })}>{label(c)}</MenuItem>
               ))}
               {space.fields.map((f) => (
                 <MenuItem key={f.id} selected={view.columns.includes(fieldColumn(f.id))} onClick={() => setView({ columns: toggle(view.columns, fieldColumn(f.id)) })}>{f.name}</MenuItem>
@@ -41,13 +44,14 @@ export function ListView() {
         </Popover>
       </div>
       {groups.map((g) => <GroupSection key={g.key} group={g} {...selection} />)}
-      {groups.length === 0 && <p className="page-message">No tasks to show.</p>}
+      {groups.length === 0 && <p className="page-message">{t('noTasks')}</p>}
       {chosen.length > 0 && <BulkBar tasks={chosen} clear={() => setSelected([])} />}
     </div>
   );
 }
 
 function GroupSection({ group, ...selection }: { group: Group } & Selection) {
+  const { t } = useI18n();
   const { space, view, move, update, allTasks } = useList();
   const [open, setOpen] = useState(true);
   const [adding, setAdding] = useState(false);
@@ -70,7 +74,7 @@ function GroupSection({ group, ...selection }: { group: Group } & Selection) {
   return (
     <section className="group" aria-label={name}>
       <div className="group-head" {...(draggable && drop(null))}>
-        <button className="plain caret" aria-label={`Toggle ${name}`} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <button className="plain caret" aria-label={`${t('toggleGroup')} ${name}`} aria-expanded={open} onClick={() => setOpen(!open)}>
           {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
         </button>
         {head}
@@ -81,7 +85,7 @@ function GroupSection({ group, ...selection }: { group: Group } & Selection) {
           {rows.map((t) => <Row key={t.id} task={t} drop={draggable ? drop(t.id) : undefined} {...selection} />)}
           {adding
             ? <InlineCreate preset={group.patch} close={() => setAdding(false)} />
-            : <button className="add-row" onClick={() => setAdding(true)}><CirclePlus size={14} /> Add Task</button>}
+            : <button className="add-row" onClick={() => setAdding(true)}><CirclePlus size={14} /> {t('addTask')}</button>}
         </>
       )}
     </section>
@@ -106,6 +110,7 @@ function Cell({ column, task, change }: { column: Column; task: Task; change: (p
 
 function Row({ task, drop, ...selection }: { task: Task; drop?: object } & Selection) {
   const { space, allTasks, statusOf, openTask, update, view } = useList();
+  const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
   const subtasks = allTasks.filter((t) => t.parentId === task.id);
   const change = (patch: Patch) => update(task.id, patch);
@@ -125,7 +130,7 @@ function Row({ task, drop, ...selection }: { task: Task; drop?: object } & Selec
             />
           )}
           {subtasks.length > 0 && (
-            <button className="plain caret expand" aria-label="Toggle subtasks" aria-expanded={expanded} onClick={(e) => { e.stopPropagation(); setExpanded(!expanded); }}>
+            <button className="plain caret expand" aria-label={t('toggleSubtasks')} aria-expanded={expanded} onClick={(e) => { e.stopPropagation(); setExpanded(!expanded); }}>
               {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
             </button>
           )}

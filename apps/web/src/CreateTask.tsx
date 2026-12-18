@@ -2,6 +2,7 @@ import { CornerDownLeft } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import type { Patch, TaskFields } from './api';
 import { useList } from './context';
+import { useI18n } from './i18n';
 import { AssigneeField, DateField, PriorityField, StatusField, TagField } from './fields';
 import { Dialog, StatusIcon, StatusPill, useEscape } from './ui';
 
@@ -34,12 +35,13 @@ function useDraft(preset: Patch) {
 /** List와 Board의 "Add Task". 저장해도 닫지 않아 연속으로 입력할 수 있다. */
 export function InlineCreate({ preset, close, card }: { preset: Patch; close: () => void; card?: boolean }) {
   const { space, statusOf } = useList();
+  const { t } = useI18n();
   const { draft, set, save, ready } = useDraft(preset);
   useEscape(close);
   return (
     <form className={card ? 'card create-card' : 'create-row'} onSubmit={save}>
       {!card && <StatusIcon status={statusOf(draft.statusId)} statuses={space.statuses} />}
-      <input autoFocus aria-label="Task name" placeholder="Task Name" maxLength={500} value={draft.title} onChange={(e) => set({ title: e.target.value })} />
+      <input autoFocus aria-label={t('taskName')} placeholder={t('taskName')} maxLength={500} value={draft.title} onChange={(e) => set({ title: e.target.value })} />
       <div className="create-tools">
         <AssigneeField className="chip" value={draft} onChange={set} />
         <DateField className="chip" value={draft} onChange={set} />
@@ -47,8 +49,8 @@ export function InlineCreate({ preset, close, card }: { preset: Patch; close: ()
         <TagField className="chip" value={draft} onChange={set} />
       </div>
       <div className="create-actions">
-        <button type="button" className="btn" onClick={close}>Cancel</button>
-        <button className="btn primary" disabled={!ready}>Save <CornerDownLeft size={13} /></button>
+        <button type="button" className="btn" onClick={close}>{t('cancel')}</button>
+        <button className="btn primary" disabled={!ready}>{t('save')} <CornerDownLeft size={13} /></button>
       </div>
     </form>
   );
@@ -56,22 +58,23 @@ export function InlineCreate({ preset, close, card }: { preset: Patch; close: ()
 
 export function CreateTaskDialog({ close, preset = {} }: { close: () => void; preset?: Patch }) {
   const { space, statusOf } = useList();
+  const { t } = useI18n();
   const { draft, set, save, ready } = useDraft(preset);
   return (
-    <Dialog title="Create Task" close={close}>
+    <Dialog title={t('createTask')} close={close}>
       <form className="create-dialog" onSubmit={(e) => save(e, close)}>
-        <input className="title-input" autoFocus aria-label="Task name" placeholder="Task Name" maxLength={500} value={draft.title} onChange={(e) => set({ title: e.target.value })} />
-        <textarea className="input" aria-label="Description" placeholder="Add description" rows={4} value={draft.description ?? ''} onChange={(e) => set({ description: e.target.value })} />
+        <input className="title-input" autoFocus aria-label={t('taskName')} placeholder={t('taskName')} maxLength={500} value={draft.title} onChange={(e) => set({ title: e.target.value })} />
+        <textarea className="input" aria-label={t('addDescription')} placeholder={t('addDescription')} rows={4} value={draft.description ?? ''} onChange={(e) => set({ description: e.target.value })} />
         <div className="create-tools">
           <StatusField className="plain" value={draft} onChange={set}><StatusPill status={statusOf(draft.statusId)} statuses={space.statuses} /></StatusField>
-          <AssigneeField className="chip" value={draft} onChange={set} empty="Assignee" />
-          <DateField className="chip" value={draft} onChange={set} empty="Due date" />
-          <PriorityField className="chip" value={draft} onChange={set} empty="Priority" />
-          <TagField className="chip" value={draft} onChange={set} empty="Tags" />
+          <AssigneeField className="chip" value={draft} onChange={set} empty={t('col_assignee')} />
+          <DateField className="chip" value={draft} onChange={set} empty={t('col_dueDate')} />
+          <PriorityField className="chip" value={draft} onChange={set} empty={t('col_priority')} />
+          <TagField className="chip" value={draft} onChange={set} empty={t('col_tags')} />
         </div>
         <div className="dialog-actions">
-          <button type="button" className="btn" onClick={close}>Cancel</button>
-          <button className="btn primary" disabled={!ready}>Create Task</button>
+          <button type="button" className="btn" onClick={close}>{t('cancel')}</button>
+          <button className="btn primary" disabled={!ready}>{t('createTask')}</button>
         </div>
       </form>
     </Dialog>

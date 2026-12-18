@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import { AlignLeft, Paperclip } from 'lucide-react';
 import { useList } from '../context';
+import { useI18n } from '../i18n';
 import { BlockedIcon } from '../Dependencies';
 import { FieldInput } from '../FieldInput';
 import { AssigneeField, DateField, PriorityField, StatusField } from '../fields';
@@ -8,11 +9,12 @@ import { StatusIcon, StatusPill } from '../ui';
 
 export function TableView() {
   const { tasks, space, statusOf, openTask, update } = useList();
+  const { t: tr } = useI18n();
   const rows = [...tasks].sort((a, b) => a.id - b.id);
   return (
     <div className="scroll table-view" role="table" style={{ '--n': 4 + space.fields.length } as CSSProperties}>
       <div className="table-grid table-head" role="row">
-        <span /><span>Name</span><span>Assignee</span><span>Status</span><span>Due date</span><span>Priority</span>{space.fields.map((f) => <span key={f.id}>{f.name}</span>)}
+        <span /><span>{tr('name')}</span><span>{tr('col_assignee')}</span><span>{tr('col_status')}</span><span>{tr('col_dueDate')}</span><span>{tr('col_priority')}</span>{space.fields.map((f) => <span key={f.id}>{f.name}</span>)}
       </div>
       {rows.map((t, i) => {
         const change = (patch: object) => update(t.id, patch);

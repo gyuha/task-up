@@ -1,0 +1,57 @@
+---
+name: task-up
+description: Connect to a Task Up server to manage spaces, lists, tasks, and Offidia Docs using a personal API key. Use when the user asks to list/create/update Task Up tasks, inspect spaces, or read/edit Task Up Docs.
+---
+
+# Task Up Skill
+
+Operate a Task Up workspace (Spaces, Lists, Tasks, and Offidia Docs) from any agent using a personal API key issued in **Settings → API Keys**.
+
+## 1. Configuration
+
+Issue an API key in Task Up under **Settings → My Settings → API Keys**, then configure the CLI once:
+
+```bash
+node scripts/taskup.mjs configure --url http://localhost:5310 --key tup_your_api_key
+```
+
+This writes `~/.config/task-up/config.json` (mode `0600`). You can also override with environment variables:
+
+```bash
+export TASKUP_URL="http://localhost:5310"
+export TASKUP_API_KEY="tup_your_api_key"
+```
+
+## 2. Commands
+
+Run `scripts/taskup.mjs` from this skill directory:
+
+```bash
+# Verify authentication
+node scripts/taskup.mjs whoami
+
+# List all spaces and their lists
+node scripts/taskup.mjs spaces
+
+# List tasks in a list (by list id or 5-char code)
+node scripts/taskup.mjs tasks <listId>
+
+# Create a task in a list
+node scripts/taskup.mjs create-task <listId> --title "Ship v1" --desc "Details..."
+
+# Read or write the Offidia Docs JSON document
+node scripts/taskup.mjs docs get
+node scripts/taskup.mjs docs set ./doc.json
+```
+
+## 3. Direct REST API Reference
+
+Every endpoint accepts `Authorization: Bearer <API_KEY>` or `X-API-Key: <API_KEY>`:
+
+- `GET /api/auth/me` — Current authenticated user
+- `GET /api/spaces` — Spaces, statuses, and lists
+- `GET /api/lists/:listId/tasks` — Tasks in a list
+- `POST /api/lists/:listId/tasks` — Create a task (`{ title, description?, statusId?, priority?, dueDate? }`)
+- `PATCH /api/tasks/:taskId` — Update a task
+- `GET /api/docs/document` — Get Offidia Docs JSON (`{ content, rev, updatedAt }`)
+- `PUT /api/docs/document` — Save Offidia Docs JSON (`{ content }`)

@@ -12,6 +12,7 @@ import { ConflictDialog } from './ConflictDialog';
 import { FieldEditor } from './FieldEditor';
 import { Menu, MenuItem } from './fields';
 import { FilterPanel } from './FilterPanel';
+import { useI18n } from './i18n';
 import { usePlace } from './live';
 import { Viewers } from './Presence';
 import { TaskModal } from './TaskModal';
@@ -45,6 +46,8 @@ export function ListPage({ me }: { me: User }) {
 }
 
 function ListContent({ me, listId }: { me: User; listId: number }) {
+  const { t } = useI18n();
+  const sortLabel = (k: SortBy) => k === 'manual' ? t('sort_manual') : k === 'title' ? t('name') : t(`col_${k}`);
   const { view } = useParams();
   const [params, setParams] = useSearchParams();
   const spaces = useSpaces();
@@ -120,31 +123,31 @@ function ListContent({ me, listId }: { me: User; listId: number }) {
         <span className="grow" /><Viewers />
       </div>
       <nav className="tabs" aria-label="Views">
-        {Object.entries(VIEWS).map(([key, { label, icon: Icon, color }]) => (
+        {Object.entries(VIEWS).map(([key, { icon: Icon, color }]) => (
           <NavLink key={key} to={{ pathname: `/l/${list.code}/${key}`, search: query && `?q=${encodeURIComponent(query)}` }} className={key === view ? 'tab on' : 'tab'}>
-            <span className="tab-icon" style={{ background: color }}><Icon size={10} strokeWidth={3} /></span>{label}
+            <span className="tab-icon" style={{ background: color }}><Icon size={10} strokeWidth={3} /></span>{t(`view_${key}`)}
           </NavLink>
         ))}
       </nav>
       <div className="toolbar">
         <div id="view-tools" className="view-tools">
-          {view === 'board' && <span className="group-pill" title="Grouped by status"><Layers size={14} /> Status</span>}
+          {view === 'board' && <span className="group-pill" title={t('groupedByStatus')}><Layers size={14} /> {t('col_status')}</span>}
           {view === 'list' && (
             <>
-              <Popover label="Group by" className="group-pill" width={180} button={<><Layers size={14} /> {GROUPS[viewSettings.groupBy]}</>}>
+              <Popover label={t('groupBy')} className="group-pill" width={180} button={<><Layers size={14} /> {t(`col_${viewSettings.groupBy}`)}</>}>
                 {(close) => (
-                  <Menu title="Group by">
+                  <Menu title={t('groupBy')}>
                     {(Object.keys(GROUPS) as GroupBy[]).map((key) => (
-                      <MenuItem key={key} selected={key === viewSettings.groupBy} onClick={() => { setView({ groupBy: key }); close(); }}>{GROUPS[key]}</MenuItem>
+                      <MenuItem key={key} selected={key === viewSettings.groupBy} onClick={() => { setView({ groupBy: key }); close(); }}>{t(`col_${key}`)}</MenuItem>
                     ))}
                   </Menu>
                 )}
               </Popover>
-              <Popover label="Sort by" className={`text-tool ${viewSettings.sortBy === 'manual' ? '' : 'on'}`} width={180} button={<><ArrowUpDown size={13} /> {viewSettings.sortBy === 'manual' ? 'Sort' : SORTS[viewSettings.sortBy]}</>}>
+              <Popover label={t('sortBy')} className={`text-tool ${viewSettings.sortBy === 'manual' ? '' : 'on'}`} width={180} button={<><ArrowUpDown size={13} /> {viewSettings.sortBy === 'manual' ? t('sort') : sortLabel(viewSettings.sortBy)}</>}>
                 {(close) => (
-                  <Menu title="Sort by">
+                  <Menu title={t('sortBy')}>
                     {(Object.keys(SORTS) as SortBy[]).map((key) => (
-                      <MenuItem key={key} selected={key === viewSettings.sortBy} onClick={() => { setView({ sortBy: key }); close(); }}>{SORTS[key]}</MenuItem>
+                      <MenuItem key={key} selected={key === viewSettings.sortBy} onClick={() => { setView({ sortBy: key }); close(); }}>{sortLabel(key)}</MenuItem>
                     ))}
                   </Menu>
                 )}
@@ -153,29 +156,29 @@ function ListContent({ me, listId }: { me: User; listId: number }) {
           )}
         </div>
         <Popover
-          label="Filters" width={380} className={`tool ${filterCount ? 'on' : ''}`}
+          label={t('filters')} width={380} className={`tool ${filterCount ? 'on' : ''}`}
           button={<><ListFilter size={15} />{filterCount > 0 && filterCount}</>}
         >
           {() => <FilterPanel filters={filters} setFilters={setFilters} />}
         </Popover>
-        <button className={`tool ${showClosed ? 'on' : ''}`} aria-pressed={showClosed} aria-label="Show closed" title="Show closed" onClick={() => setShowClosed(!showClosed)}>
+        <button className={`tool ${showClosed ? 'on' : ''}`} aria-pressed={showClosed} aria-label={t('showClosed')} title={t('showClosed')} onClick={() => setShowClosed(!showClosed)}>
           <CircleCheck size={15} />{showClosed && <X size={12} />}
         </button>
-        <button className={`tool ${showArchived ? 'on' : ''}`} aria-pressed={showArchived} aria-label="Show archived" title="Show archived" onClick={() => setShowArchived(!showArchived)}>
+        <button className={`tool ${showArchived ? 'on' : ''}`} aria-pressed={showArchived} aria-label={t('showArchived')} title={t('showArchived')} onClick={() => setShowArchived(!showArchived)}>
           <Archive size={15} />{showArchived && <X size={12} />}
         </button>
         <button
-          className={`tool ${onlyMe ? 'on' : ''}`} aria-pressed={onlyMe} aria-label="Assigned to me" title="Assigned to me"
+          className={`tool ${onlyMe ? 'on' : ''}`} aria-pressed={onlyMe} aria-label={t('assignedToMe')} title={t('assignedToMe')}
           onClick={() => setFilters((f) => ({
             ...f, rules: onlyMe ? f.rules.filter((r) => !isMine(r)) : [...f.rules, { field: 'assignee', op: 'is', values: [me.id] }],
           }))}
         >
           <Avatar user={me} size={16} />
         </button>
-        <button className="tool" aria-label="Edit statuses" title="Edit statuses" onClick={() => setEditingStatuses(true)}><CircleDashed size={15} /></button>
-        <button className="tool" aria-label="Edit fields" title="Edit fields" onClick={() => setEditingFields(true)}><Settings2 size={15} /></button>
+        <button className="tool" aria-label={t('editStatuses')} title={t('editStatuses')} onClick={() => setEditingStatuses(true)}><CircleDashed size={15} /></button>
+        <button className="tool" aria-label={t('editFields')} title={t('editFields')} onClick={() => setEditingFields(true)}><Settings2 size={15} /></button>
         <span className="divider" />
-        <button className="btn primary new-task" onClick={() => setCreating(true)}><Plus size={15} /> Task</button>
+        <button className="btn primary new-task" onClick={() => setCreating(true)}><Plus size={15} /> {t('task')}</button>
       </div>
       <div className="view"><View /></div>
       {editingFields && <FieldEditor spaceId={space.id} close={() => setEditingFields(false)} />}
