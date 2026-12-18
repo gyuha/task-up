@@ -434,6 +434,22 @@ describe('가입 승인과 관리', () => {
     expect((await alice.get('/api/users')).body.map((u: any) => u.email)).not.toContain('wait@test.dev');
   });
 
+  it('ALLOW_SIGNUP=false 이면 사용자가 있을 때 가입을 막는다', async () => {
+    process.env.ALLOW_SIGNUP = 'false';
+    try {
+      const res = await signup('closed@test.dev').expect(403);
+      expect(res.body.message).toMatch(/closed/);
+      await signup('alice@test.dev').expect(403); // 이미 있는 이메일인지도 알려 주지 않는다
+      expect((await alice.get('/api/admin/users')).body.map((u: any) => u.email)).not.toContain('closed@test.dev');
+      await guest().post('/api/auth/login').send({ email: 'bob@test.dev', password: 'password1' }).expect(200); // 로그인은 그대로
+    } finally {
+      delete process.env.ALLOW_SIGNUP;
+    }
+    await signup('closed@test.dev').expect(201); // 다시 열면 가입된다
+    const row = (await alice.get('/api/admin/users')).body.find((u: any) => u.email === 'closed@test.dev');
+    await alice.delete(`/api/admin/users/${row.id}`).expect(204);
+  });
+
   it('관리자만 승인하고 승인 뒤에는 로그인할 수 있다', async () => {
     const list = (await alice.get('/api/admin/users').expect(200)).body;
     const wait = list.find((u: any) => u.email === 'wait@test.dev');

@@ -21,6 +21,8 @@ module.exports = {
         // SQLite 파일과 업로드는 릴리스 밖에 둔다. 릴리스를 지워도 데이터는 남는다.
         DATA_DIR: path.join(home, "data"),
         COOKIE_SECURE: "true",
+        // 가입을 막는다(사용자가 없을 때 첫 관리자 가입만 예외). 열려면 이 줄을 지우고 배포한다.
+        ALLOW_SIGNUP: "false",
         PATH,
       },
     },

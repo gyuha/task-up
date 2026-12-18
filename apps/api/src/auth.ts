@@ -84,8 +84,10 @@ export class AuthService {
   }
 
   async register(dto: RegisterDto) {
-    if (await this.users.existsBy({ email: dto.email })) throw new ConflictException('Email already in use');
     const count = await this.users.count();
+    // ALLOW_SIGNUP=false 이면 가입을 막는다. 사용자가 없을 때(첫 관리자)만 예외다.
+    if (process.env.ALLOW_SIGNUP === 'false' && count > 0) throw new ForbiddenException('Sign-ups are closed');
+    if (await this.users.existsBy({ email: dto.email })) throw new ConflictException('Email already in use');
     // 첫 가입자는 관리자. 이후에는 설정에 따라 승인을 기다리거나(기본) 바로 쓴다.
     const approval = (await this.settings.findOneBy({ key: 'requireApproval' }))?.value !== 'false';
     const user = await this.users.save({
