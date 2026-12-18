@@ -578,6 +578,17 @@ export function BlockEditor({ page, readOnly = false }: { page: OffidiaPage; rea
           </div>
         );
       })}
+      {!readOnly && (
+        <div
+          className="of-tail"
+          onClick={() => {
+            // 페이지 아래 빈 영역을 누르면 끝에 빈 문단을 두고 거기에 커서를 놓는다.
+            const last = page.blocks[page.blocks.length - 1];
+            if (last && last.type === 'p' && !stripHtml(last.html ?? '')) focusBlock(last.id);
+            else insertAfter(last?.id ?? '', 'p');
+          }}
+        />
+      )}
 
       {/* Slash Command Menu */}
       {slash && filteredSlash.length > 0 && (
