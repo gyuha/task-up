@@ -1,6 +1,6 @@
 import { matchesText } from './hangul';
 import {
-  Archive, ArrowUpDown, CircleDashed, Settings2, CalendarDays, ChartGantt, CircleCheck, Layers, List, ListChecks, ListFilter, Plus, SquareChartGantt, SquareKanban, Table2, X,
+  Archive, ArrowUpDown, CircleDashed, Settings2, CalendarDays, ChartGantt, Layers, List, ListChecks, ListFilter, Plus, SquareChartGantt, SquareKanban, Table2, X,
 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Navigate, NavLink, useParams, useSearchParams } from 'react-router-dom';
@@ -79,7 +79,6 @@ function ListContent({ me, scope }: { me: User; scope: Scope }) {
   const { update, move, conflict, clearConflict } = useTaskMutations(scope);
   const [filters, setFilters] = useState(NO_FILTERS);
   const [viewSettings, setView] = useViewSettings(inList ? scope.id : `space-${scope.id}`, inList ? {} : { columns: ['list', 'assignee', 'dueDate', 'priority'] });
-  const [showClosed, setShowClosed] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const [creating, setCreating] = useState(false);
   const [editingStatuses, setEditingStatuses] = useState(false);
@@ -97,7 +96,7 @@ function ListContent({ me, scope }: { me: User; scope: Scope }) {
   // 지워진 필드의 열은 건너뛴다.
   const settings = { ...viewSettings, columns: viewSettings.columns.filter((c) => c in COLUMNS || space.fields.some((f) => fieldColumn(f.id) === c)) };
   const statusOf = (id: number) => space.statuses.find((s) => s.id === id) ?? space.statuses[0]; // 방금 지워진 상태일 수 있다.
-  const statuses = space.statuses.filter((s) => showClosed || s.type !== 'closed');
+  const statuses = space.statuses;
   const query = (params.get('q') ?? '').trim().toLowerCase();
   const shown = tasks.data.filter((t) => showArchived || !t.archived);
   const visible = shown.filter((t) =>
@@ -180,9 +179,6 @@ function ListContent({ me, scope }: { me: User; scope: Scope }) {
         >
           {() => <FilterPanel filters={filters} setFilters={setFilters} />}
         </Popover>
-        <button className={`tool ${showClosed ? 'on' : ''}`} aria-pressed={showClosed} aria-label={t('showClosed')} title={t('showClosed')} onClick={() => setShowClosed(!showClosed)}>
-          <CircleCheck size={15} />{showClosed && <X size={12} />}
-        </button>
         <button className={`tool ${showArchived ? 'on' : ''}`} aria-pressed={showArchived} aria-label={t('showArchived')} title={t('showArchived')} onClick={() => setShowArchived(!showArchived)}>
           <Archive size={15} />{showArchived && <X size={12} />}
         </button>

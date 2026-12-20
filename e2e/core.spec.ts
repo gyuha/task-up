@@ -66,7 +66,7 @@ test('List에서 만들고 모든 필드를 바꾸면 새로고침 후에도 남
   await row.getByLabel('Set priority').click();
   await page.getByRole('button', { name: 'Urgent' }).click();
   await row.getByLabel('Change status').click();
-  await page.getByRole('button', { name: '진행중' }).click();
+  await page.getByRole('button', { name: '진행중', exact: true }).click();
   await expect(group('진행중').locator('.row')).toHaveText(/새 이슈/);
   await page.waitForLoadState('networkidle');
 
@@ -95,15 +95,14 @@ test('검색과 필터가 목록을 좁힌다', async ({ page }) => {
   await page.request.patch(`/api/tasks/${seeded.created[1].id}`, { data: { assigneeIds: [seeded.me.id] } });
   await page.reload();
   const titles = page.locator('.row .title');
-  await expect(titles).toHaveText(['결제 오류', '결제 화면']);
+  await expect(titles).toHaveText(['결제 오류', '결제 화면', '배포 완료']);
   await page.getByLabel('Search tasks').fill('오류');
   await expect(titles).toHaveText(['결제 오류']);
   await page.getByLabel('Search tasks').fill('');
   await page.getByRole('button', { name: 'Assigned to me' }).click();
   await expect(titles).toHaveText(['결제 화면']);
   await page.getByRole('button', { name: 'Assigned to me' }).click();
-  await page.getByRole('button', { name: 'Show closed' }).click();
-  await expect(titles).toHaveText(['배포 완료', '결제 오류', '결제 화면']);
+  await expect(titles).toHaveText(['결제 오류', '결제 화면', '배포 완료']);
   await page.getByRole('button', { name: 'Filters' }).click();
   await page.getByRole('button', { name: 'Add filter' }).click();
   await page.getByLabel('Field', { exact: true }).selectOption('Due date');
@@ -150,7 +149,7 @@ test('상세 모달의 모든 항목이 저장된다', async ({ page }) => {
   await modal.getByLabel('Task title').click();
   await expect(modal.getByRole('link', { name: 'https://example.com/doc' })).toBeVisible();
   await modal.getByLabel('Change status').first().click();
-  await page.getByRole('button', { name: '진행중' }).click();
+  await page.getByRole('button', { name: '진행중', exact: true }).click();
   await modal.getByLabel('Add subtask').fill('하위 작업');
   await page.keyboard.press('Enter');
   await modal.getByLabel('Add checklist item').fill('확인 항목');

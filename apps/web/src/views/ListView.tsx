@@ -20,9 +20,8 @@ export function ListView() {
   const label = (c: Column) => c in COLUMNS ? t(`col_${c}`) : columnLabel(c, space.fields);
   const [selected, setSelected] = useState<number[]>([]);
   const all = groupTasks(sortTasks(tasks, view.sortBy), view.groupBy, { statuses, users, priorities: PRIORITIES });
-  const filled = all.filter((g) => g.tasks.length);
-  // 태스크가 없으면 추가할 곳이 필요하므로 모든 상태를 보여 준다.
-  const groups = filled.length || view.groupBy !== 'status' ? filled : all;
+  // 상태별 보기는 비어 있는 상태도 보여 줘서 어느 상태에든 바로 태스크를 추가할 수 있게 한다.
+  const groups = view.groupBy === 'status' ? all : all.filter((g) => g.tasks.length);
   const chosen = tasks.filter((t) => selected.includes(t.id));
   const selection = { selected, toggleSelected: (id: number) => setSelected((s) => toggle(s, id)) };
   return (

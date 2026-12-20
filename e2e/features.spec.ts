@@ -86,7 +86,7 @@ test('여러 태스크를 골라 한꺼번에 바꾸고 지운다', async ({ pag
   await bar.getByRole('button', { name: 'Set priority' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'High' }).click();
   await bar.getByRole('button', { name: 'Set assignees' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: me.name }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /Me$/ }).click();
   await page.keyboard.press('Escape');
   await bar.getByRole('button', { name: 'Change status' }).click();
   await page.getByRole('dialog').getByRole('button', { name: '진행중' }).click();
@@ -109,12 +109,12 @@ test('상태를 추가, 변경, 정렬하고 태스크를 옮기며 지운다', 
   await page.keyboard.press('Enter');
   await editor.getByRole('button', { name: 'Move 리뷰 up' }).click();
   const heads = page.locator('.column header .status-pill');
-  await expect(heads).toHaveText(['할일', '리뷰', '진행중', '완료']);
+  await expect(heads).toHaveText(['할일', '리뷰', '진행중', '완료', '종료']);
   await expect(editor.getByRole('button', { name: 'Delete 종료' })).toBeDisabled();
   await editor.getByRole('button', { name: 'Delete 진행중' }).click();
   await page.getByLabel('Move tasks to').selectOption('리뷰');
   await page.getByRole('button', { name: 'Delete status' }).click();
-  await expect(heads).toHaveText(['할일', '리뷰', '완료']);
+  await expect(heads).toHaveText(['할일', '리뷰', '완료', '종료']);
   await editor.getByRole('button', { name: 'Done' }).click();
   await expect(group(page, '리뷰').getByText('옮겨질 작업')).toBeVisible();
   expect(await saved('옮겨질 작업')).toBeTruthy();
