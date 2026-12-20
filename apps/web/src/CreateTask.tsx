@@ -6,7 +6,7 @@ import { useI18n } from './i18n';
 import { AssigneeField, DateField, PriorityField, StatusField, TagField } from './fields';
 import { Dialog, StatusIcon, StatusPill, useEscape } from './ui';
 
-function useDraft(preset: Patch) {
+function useDraft(preset: Patch, listId?: number) {
   const { space, create } = useList();
   const empty: TaskFields = {
     title: '', statusId: (space.statuses.find((s) => s.type === 'active') ?? space.statuses[0]).id,
@@ -20,7 +20,7 @@ function useDraft(preset: Patch) {
     if (!draft.title.trim() || busy) return;
     setBusy(true);
     try {
-      await create(draft);
+      await create(draft, listId);
       setDraft(empty);
       done?.();
     } catch {
@@ -57,14 +57,21 @@ export function InlineCreate({ preset, close, card }: { preset: Patch; close: ()
 }
 
 export function CreateTaskDialog({ close, preset = {} }: { close: () => void; preset?: Patch }) {
-  const { space, statusOf } = useList();
+  const { space, list, lists, statusOf } = useList();
   const { t } = useI18n();
-  const { draft, set, save, ready } = useDraft(preset);
+  // Space 화면(리스트를 합친 보기)에서는 만들 리스트를 고른다.
+  const [listId, setListId] = useState<number | undefined>(lists[0]?.id);
+  const { draft, set, save, ready } = useDraft(preset, listId);
   return (
     <Dialog title={t('createTask')} close={close}>
       <form className="create-dialog" onSubmit={(e) => save(e, close)}>
         <input className="title-input" autoFocus aria-label={t('taskName')} placeholder={t('taskName')} maxLength={500} value={draft.title} onChange={(e) => set({ title: e.target.value })} />
         <textarea className="input" aria-label={t('addDescription')} placeholder={t('addDescription')} rows={4} value={draft.description ?? ''} onChange={(e) => set({ description: e.target.value })} />
+        {!list && lists.length > 1 && (
+          <select className="input" aria-label={t('col_list')} value={listId} onChange={(e) => setListId(Number(e.target.value))}>
+            {lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+          </select>
+        )}
         <div className="create-tools">
           <StatusField className="plain" value={draft} onChange={set}><StatusPill status={statusOf(draft.statusId)} statuses={space.statuses} /></StatusField>
           <AssigneeField className="chip" value={draft} onChange={set} empty={t('col_assignee')} />

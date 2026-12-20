@@ -63,7 +63,7 @@ mkdir -p ~/workspace/task-up-production
 caddy validate --config /opt/homebrew/etc/Caddyfile && caddy reload --config /opt/homebrew/etc/Caddyfile
 ```
 
-`task.gyuha.com`의 DNS가 운영 Mac의 공인 IP를 가리켜야 TLS 인증서가 발급된다. 운영은 `ecosystem.config.cjs`의 `ALLOW_SIGNUP=false`로 가입을 막는다(사용자가 없을 때 첫 관리자 가입만 예외). 관리자 추가는 CLI로 한다. 첫 관리자 계정은 첫 가입자가 되거나
+`task.gyuha.com`의 DNS가 운영 Mac의 공인 IP를 가리켜야 TLS 인증서가 발급된다. 가입은 관리자가 설정 화면의 "가입 허용"에서 막는다(사용자가 없을 때 첫 관리자 가입만 예외). 가입을 막은 뒤 사람을 추가하려면 `pnpm create-admin`을 쓰거나 잠시 가입을 연다. 첫 관리자 계정은 첫 가입자가 되거나
 운영 Mac의 `~/workspace/task-up-production/current`에서 `DATA_DIR=../data pnpm create-admin`으로 만든다.
 
 설정값은 `scripts/release.sh`의 환경 변수(`DEPLOY_SSH_HOST`, `DEPLOY_GIT_DIR`, `DEPLOY_APP_DIR`, `RELEASE_BRANCH`)로 바꿀 수 있다.

@@ -174,6 +174,21 @@ export class TasksService {
     return tasks.map((t) => this.toSummary(t, values.filter((v) => v.taskId === t.id)));
   }
 
+  /** Space에 속한 모든 리스트의 태스크를 합쳐 돌려준다. 리스트 순서, 그 안에서는 위치 순서다. */
+  async findBySpace(spaceId: number) {
+    const lists = await this.lists.find({ where: { spaceId }, select: { id: true }, order: { id: 'ASC' } });
+    if (!lists.length && !(await this.statuses.existsBy({ spaceId }))) throw new NotFoundException();
+    const listIds = lists.map((l) => l.id);
+    if (!listIds.length) return [];
+    const tasks = await this.tasks.find({
+      where: { listId: In(listIds) },
+      relations: { assignees: true, tags: true, attachments: true, waitingOn: { dependsOn: { status: true } } },
+    });
+    tasks.sort((x, y) => listIds.indexOf(x.listId) - listIds.indexOf(y.listId) || x.position - y.position || x.id - y.id);
+    const values = await this.fieldValues.find({ where: { task: { listId: In(listIds) } } });
+    return tasks.map((t) => this.toSummary(t, values.filter((v) => v.taskId === t.id)));
+  }
+
   private async load(id: number) {
     const task = await this.tasks.findOne({
       where: { id },
@@ -534,6 +549,9 @@ export class TasksController {
 
   @Get('lists/:id/tasks')
   findByList(@Param('id', ParseIntPipe) id: number) { return this.service.findByList(id); }
+
+  @Get('spaces/:id/tasks')
+  findBySpace(@Param('id', ParseIntPipe) id: number) { return this.service.findBySpace(id); }
 
   @Post('lists/:id/tasks')
   create(@Param('id', ParseIntPipe) id: number, @Body() dto: CreateTaskDto, @CurrentUser() user: User) {

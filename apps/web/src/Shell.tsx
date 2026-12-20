@@ -19,7 +19,7 @@ export function Shell({ me }: { me: Account }) {
   const workspace = useWorkspace();
   const send = useSend();
   const navigate = useNavigate();
-  const { view = 'list', listId } = useParams();
+  const { view = 'list', listId, spaceId } = useParams();
   const inSettings = useMatch('/settings/:page') !== null;
   const inDocs = useMatch('/docs/*') !== null;
   const [naming, setNaming] = useState<Naming | null>(null);
@@ -68,9 +68,11 @@ export function Shell({ me }: { me: Account }) {
           <div className="sidebar-section">{t('spaces')}</div>
           {spaces.data?.map((space) => (
             <div key={space.id}>
-              <div className="side-row">
-                <span className="space-badge" style={{ background: space.color }}>{space.name[0].toUpperCase()}</span>
-                <span className="ellipsis grow">{space.name}</span>
+              <div className={`side-row${spaceId === String(space.id) ? ' on' : ''}`}>
+                <NavLink to={`/s/${space.id}/${view}`} className="side-space" aria-label={space.name}>
+                  <span className="space-badge" style={{ background: space.color }}>{space.name[0].toUpperCase()}</span>
+                  <span className="ellipsis grow">{space.name}</span>
+                </NavLink>
                 <RowMenu
                   label={`Space menu: ${space.name}`}
                   statuses={() => setEditingStatuses(space.id)}

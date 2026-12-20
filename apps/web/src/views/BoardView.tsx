@@ -3,7 +3,7 @@ import { useState, type PointerEvent } from 'react';
 import { useSend, type Status, type Task } from '../api';
 import { BulkBar } from '../BulkBar';
 import { useList } from '../context';
-import { useI18n } from '../i18n';
+import { trf, useI18n } from '../i18n';
 import { BlockedIcon } from '../Dependencies';
 import { InlineCreate } from '../CreateTask';
 import { fieldSummary } from '../FieldInput';
@@ -105,7 +105,7 @@ function Column({ status, ...selection }: { status: Status } & Selection) {
             </Menu>
           )}
         </Popover>
-        <button className="tool" aria-label={`${tt('addTask')}: ${status.name}`} title={tt('addTask')} onClick={() => setAdding(true)}><Plus size={16} /></button>
+        <button className="tool" aria-label={trf('addTaskTo', status.name)} title={tt('addTask')} onClick={() => setAdding(true)}><Plus size={16} /></button>
       </header>
       <div className="cards">
         {cards.map((t) => <Card key={t.id} task={t} {...selection} />)}

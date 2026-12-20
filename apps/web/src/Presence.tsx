@@ -9,8 +9,8 @@ function useOthers(match: (p: ReturnType<typeof useLive>['users'][number]) => bo
 }
 
 export function Viewers({ taskId }: { taskId?: number }) {
-  const { list } = useList();
-  const others = useOthers((p) => (taskId ? p.taskId === taskId : p.listId === list.id));
+  const { list, lists } = useList();
+  const others = useOthers((p) => (taskId ? p.taskId === taskId : list ? p.listId === list.id : lists.some((l) => l.id === p.listId)));
   if (!others.length) return null;
   return (
     <span className="avatars viewers" role="group" aria-label={`Also viewing: ${others.map((u) => u.name).join(', ')}`}>

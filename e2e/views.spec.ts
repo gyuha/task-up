@@ -137,3 +137,32 @@ test('Board: 그룹 메뉴로 접고, 이름을 바꾸고, 모두 선택하고, 
   await menu('작업중', 'Edit statuses');
   await expect(page.getByRole('dialog', { name: `Statuses in ${space.name}` })).toBeVisible();
 });
+
+test('Space를 누르면 하위 리스트의 태스크를 합쳐 모든 보기로 보여 준다', async ({ page }) => {
+  const { space, post } = await openList(page, 'list', [{ title: '첫 리스트 작업' }]);
+  const second = await post(`spaces/${space.id}/lists`, { name: '둘째' });
+  await post(`lists/${second.id}/tasks`, { title: '둘째 리스트 작업' });
+  await page.reload();
+  await page.getByRole('link', { name: space.name }).click();
+  await expect(page).toHaveURL(new RegExp(`/s/${space.id}/list`));
+  // 하위 리스트의 태스크가 한 목록에 모이고, 리스트 열이 어느 리스트의 것인지 알려 준다.
+  const first = page.locator('[data-task="첫 리스트 작업"]');
+  const other = page.locator('[data-task="둘째 리스트 작업"]');
+  await expect(first).toBeVisible();
+  await expect(other).toContainText('둘째');
+  // 리스트 화면과 같은 보기 탭이 모두 있다.
+  for (const view of ['List', 'Board', 'Table', 'Calendar', 'Gantt', 'Timeline']) {
+    await expect(page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name: view })).toBeVisible();
+  }
+  await page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name: 'Board' }).click();
+  await expect(page).toHaveURL(new RegExp(`/s/${space.id}/board`));
+  await expect(page.locator('.card[data-id]')).toHaveCount(2);
+  await page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name: 'Table' }).click();
+  await expect(page.locator('[data-task="둘째 리스트 작업"]')).toBeVisible();
+  // 합친 화면에서 만든 태스크는 고른 리스트에 들어간다.
+  await page.getByRole('button', { name: 'Task', exact: true }).click();
+  await page.getByRole('dialog').getByRole('combobox', { name: 'List', exact: true }).selectOption({ label: '둘째' });
+  await page.getByLabel('Task name').fill('합친 화면에서 만듦');
+  await page.getByRole('button', { name: 'Create Task' }).click();
+  await expect.poll(async () => (await (await page.request.get(`/api/lists/${second.id}/tasks`)).json()).map((t: any) => t.title)).toContain('합친 화면에서 만듦');
+});

@@ -5,7 +5,7 @@ import {
 import { useRef, useState } from 'react';
 import { Navigate, NavLink, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, ApiError, type TaskDetail, useSend, useSpaces, useTaskMutations, useTasks, useUsers, type User } from './api';
+import { api, ApiError, type Scope, type TaskDetail, useSend, useSpaceTasks, useSpaces, useTaskMutations, useTasks, useUsers, type User } from './api';
 import { ListCtx } from './context';
 import { CreateTaskDialog } from './CreateTask';
 import { ConflictDialog } from './ConflictDialog';
@@ -42,17 +42,30 @@ export function ListPage({ me }: { me: User }) {
   if (!spaces.data) return null;
   const list = spaces.data.flatMap((s) => s.lists).find((l) => l.code === key || String(l.id) === key);
   if (!list) return <Navigate to="/" replace />;
-  return <ListContent key={list.id} me={me} listId={list.id} />;
+  return <ListContent key={`list-${list.id}`} me={me} scope={{ kind: 'list', id: list.id }} />;
 }
 
-function ListContent({ me, listId }: { me: User; listId: number }) {
+/** Space를 열면 그 아래 모든 리스트의 태스크를 합쳐 같은 보기들로 보여 준다. */
+export function SpacePage({ me }: { me: User }) {
+  const { spaceId } = useParams();
+  const spaces = useSpaces();
+  if (!spaces.data) return null;
+  const space = spaces.data.find((s) => String(s.id) === spaceId);
+  if (!space) return <Navigate to="/" replace />;
+  return <ListContent key={`space-${space.id}`} me={me} scope={{ kind: 'space', id: space.id }} />;
+}
+
+function ListContent({ me, scope }: { me: User; scope: Scope }) {
   const { t } = useI18n();
   const sortLabel = (k: SortBy) => k === 'manual' ? t('sort_manual') : k === 'title' ? t('name') : t(`col_${k}`);
   const { view } = useParams();
   const [params, setParams] = useSearchParams();
   const spaces = useSpaces();
   const users = useUsers();
-  const tasks = useTasks(listId);
+  const inList = scope.kind === 'list';
+  const listTasks = useTasks(scope.id, inList);
+  const spaceTasks = useSpaceTasks(scope.id, !inList);
+  const tasks = inList ? listTasks : spaceTasks;
   const client = useQueryClient();
   const taskParam = params.get('task');
   const opened = useRef<{ param: string | null; id: number | null }>({ param: null, id: null });
@@ -63,22 +76,23 @@ function ListContent({ me, listId }: { me: User; listId: number }) {
     enabled: Boolean(taskParam) && !/^\d+$/.test(taskParam!) && opened.current.param !== taskParam && !tasks.data?.some((t) => t.code === taskParam),
   });
   const send = useSend();
-  const { update, move, conflict, clearConflict } = useTaskMutations(listId);
+  const { update, move, conflict, clearConflict } = useTaskMutations(scope);
   const [filters, setFilters] = useState(NO_FILTERS);
-  const [viewSettings, setView] = useViewSettings(listId);
+  const [viewSettings, setView] = useViewSettings(inList ? scope.id : `space-${scope.id}`, inList ? {} : { columns: ['list', 'assignee', 'dueDate', 'priority'] });
   const [showClosed, setShowClosed] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const [creating, setCreating] = useState(false);
   const [editingStatuses, setEditingStatuses] = useState(false);
   const [editingFields, setEditingFields] = useState(false);
 
-  usePlace('listId', listId);
-
   const active = VIEWS[view as keyof typeof VIEWS];
-  const space = spaces.data?.find((s) => s.lists.some((l) => l.id === listId));
-  const list = space?.lists.find((l) => l.id === listId);
-  if (!active || (spaces.data && !spaces.isFetching && !list) || (tasks.error instanceof ApiError && tasks.error.status === 404)) return <Navigate to="/" replace />;
-  if (!space || !list || !users.data || !tasks.data) return null;
+  const space = spaces.data?.find((s) => (inList ? s.lists.some((l) => l.id === scope.id) : s.id === scope.id));
+  const list = inList ? space?.lists.find((l) => l.id === scope.id) ?? null : null;
+  usePlace('listId', list?.id ?? null);
+  if (!active || (spaces.data && !spaces.isFetching && !space) || (inList && spaces.data && !spaces.isFetching && !list) || (tasks.error instanceof ApiError && tasks.error.status === 404)) return <Navigate to="/" replace />;
+  if (!space || (inList && !list) || !users.data || !tasks.data) return null;
+  const lists = list ? [list] : space.lists;
+  const base = list ? `/l/${list.code}` : `/s/${space.id}`;
 
   // 지워진 필드의 열은 건너뛴다.
   const settings = { ...viewSettings, columns: viewSettings.columns.filter((c) => c in COLUMNS || space.fields.some((f) => fieldColumn(f.id) === c)) };
@@ -111,20 +125,24 @@ function ListContent({ me, listId }: { me: User; listId: number }) {
   return (
     <ListCtx.Provider
       value={{
-        space, list, me, users: users.data, tasks: visible, allTasks: shown, statuses, statusOf, update, move, view: settings, setView,
+        space, list, lists, me, users: users.data, tasks: visible, allTasks: shown, statuses, statusOf, update, move, view: settings, setView,
         openTask: setTask,
-        create: (body) => send.mutateAsync(['POST', `lists/${listId}/tasks`, body]),
+        create: (body, listId) => {
+          const target = listId ?? list?.id ?? lists[0]?.id;
+          return target === undefined ? Promise.reject(new Error('No list to add the task to')) : send.mutateAsync(['POST', `lists/${target}/tasks`, body]);
+        },
       }}
     >
       <div className="crumbs">
         <span className="space-badge small" style={{ background: space.color }}>{space.name[0].toUpperCase()}</span>
-        <span className="muted">{space.name}</span><span className="muted">/</span>
-        <ListChecks size={15} /><b>{list.name}</b>
+        {list ? (
+          <><span className="muted">{space.name}</span><span className="muted">/</span><ListChecks size={15} /><b>{list.name}</b></>
+        ) : <b>{space.name}</b>}
         <span className="grow" /><Viewers />
       </div>
       <nav className="tabs" aria-label="Views">
         {Object.entries(VIEWS).map(([key, { icon: Icon, color }]) => (
-          <NavLink key={key} to={{ pathname: `/l/${list.code}/${key}`, search: query && `?q=${encodeURIComponent(query)}` }} className={key === view ? 'tab on' : 'tab'}>
+          <NavLink key={key} to={{ pathname: `${base}/${key}`, search: query && `?q=${encodeURIComponent(query)}` }} className={key === view ? 'tab on' : 'tab'}>
             <span className="tab-icon" style={{ background: color }}><Icon size={10} strokeWidth={3} /></span>{t(`view_${key}`)}
           </NavLink>
         ))}

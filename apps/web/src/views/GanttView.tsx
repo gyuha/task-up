@@ -14,12 +14,13 @@ const SCALES = { day: 90, week: 30, month: 10 };
 type Scale = keyof typeof SCALES;
 
 export function GanttView() {
-  const { tasks, list, space, statusOf, openTask, update } = useList();
+  const { tasks, list, lists, space, statusOf, openTask, update } = useList();
   const [width, setWidth] = useState(90);
   const body = useRef<HTMLDivElement>(null);
   const { first, days } = useAxis(tasks);
   const toToday = useTodayScroll(body, first, width, 215);
-  const rows = [...tasks].sort((a, b) => a.id - b.id);
+  // Space 화면은 리스트 순서대로 묶고, 그 안에서 id 순으로 둔다.
+  const rows = [...tasks].sort((a, b) => (list ? 0 : lists.findIndex((l) => l.id === a.listId) - lists.findIndex((l) => l.id === b.listId)) || a.id - b.id);
   const now = today();
   const scale: Scale = width >= 60 ? 'day' : width >= 20 ? 'week' : 'month';
   return (
@@ -30,7 +31,7 @@ export function GanttView() {
       </ViewTools>
       <div className="gantt-left">
         <div className="gantt-head"><span>{tr('name')}</span><span>{tr('col_dueDate')}</span></div>
-        <div className="gantt-row group-row"><ChevronDown size={14} /><List size={15} /><b>{list.name}</b></div>
+        <div className="gantt-row group-row"><ChevronDown size={14} /><List size={15} /><b>{list?.name ?? space.name}</b></div>
         {rows.map((t) => (
           <div key={t.id} className="gantt-row" data-task={t.title} onClick={() => openTask(t.id)}>
             <StatusIcon status={statusOf(t.statusId)} statuses={space.statuses} />

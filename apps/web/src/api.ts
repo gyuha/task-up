@@ -7,7 +7,7 @@ export type User = { id: number; email: string; name: string; color: string };
 export type Account = User & {
   role: 'admin' | 'member'; status: 'pending' | 'active' | 'disabled'; createdAt: string; lastActiveAt: string | null;
 };
-export type Workspace = { name: string; requireApproval: boolean };
+export type Workspace = { name: string; requireApproval: boolean; allowSignup: boolean };
 export type Status = { id: number; name: string; color: string; type: 'open' | 'active' | 'done' | 'closed'; position: number };
 export type Tag = { id: number; name: string; color: string };
 export type TaskList = { id: number; code: string; spaceId: number; name: string; taskCount: number };
@@ -113,8 +113,12 @@ export const useUsers = () => useQuery({ queryKey: ['users'], queryFn: () => api
 export const useWorkspace = () => useQuery({ queryKey: ['workspace'], queryFn: () => api<Workspace>('GET', 'settings') });
 export const useAdminUsers = (enabled: boolean) => useQuery({ queryKey: ['admin-users'], queryFn: () => api<Account[]>('GET', 'admin/users'), enabled });
 export const useSpaces = () => useQuery({ queryKey: ['spaces'], queryFn: () => api<Space[]>('GET', 'spaces') });
-export const useTasks = (listId: number) =>
-  useQuery({ queryKey: ['tasks', listId], queryFn: () => api<Task[]>('GET', `lists/${listId}/tasks`) });
+export const useTasks = (listId: number, enabled = true) =>
+  useQuery({ queryKey: ['tasks', listId], queryFn: () => api<Task[]>('GET', `lists/${listId}/tasks`), enabled });
+/** Space에 속한 모든 리스트의 태스크를 합친 목록 */
+export const useSpaceTasks = (spaceId: number, enabled = true) =>
+  useQuery({ queryKey: ['space-tasks', spaceId], queryFn: () => api<Task[]>('GET', `spaces/${spaceId}/tasks`), enabled });
+export type Scope = { kind: 'list' | 'space'; id: number };
 export const useTask = (id: number) =>
   useQuery({ queryKey: ['task', id], queryFn: () => api<TaskDetail>('GET', `tasks/${id}`) });
 
@@ -135,12 +139,12 @@ export function useSend() {
 }
 
 /** 목록 캐시를 먼저 바꿔 드래그와 편집이 즉시 보이게 하고, 실패하면 되돌린다. */
-export function useTaskMutations(listId: number) {
+export function useTaskMutations(scope: Scope) {
   const client = useQueryClient();
-  const key = ['tasks', listId];
+  const key = [scope.kind === 'list' ? 'tasks' : 'space-tasks', scope.id];
   const [conflict, setConflict] = useState<Conflict | null>(null);
   // 한 사람이 빠르게 이어서 바꿀 때 서버에도 누른 순서대로 도착하게 한다.
-  const scope = { id: `tasks-${listId}` };
+  const serial = { id: `tasks-${scope.kind}-${scope.id}` };
   const optimistic = (change: (tasks: Task[]) => Task[]) => {
     void client.cancelQueries({ queryKey: key }, { revert: false });
     const previous = client.getQueryData<Task[]>(key);
@@ -168,7 +172,7 @@ export function useTaskMutations(listId: number) {
         setConflict({ id, field, mine: patch[field]!, theirs: current });
       }
     },
-    onSettled: refresh, scope,
+    onSettled: refresh, scope: serial,
   });
   const move = useMutation({
     mutationFn: ({ id, ...body }: { id: number; statusId: number; afterId: number | null }) =>
@@ -180,7 +184,7 @@ export function useTaskMutations(listId: number) {
         rest.splice(afterId === null ? 0 : rest.findIndex((t) => t.id === afterId) + 1, 0, moved);
         return rest;
       }),
-    onError, onSettled: refresh, scope,
+    onError, onSettled: refresh, scope: serial,
   });
   return {
     conflict,

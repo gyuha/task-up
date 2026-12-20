@@ -67,7 +67,7 @@ function DeleteStatus({ status, others, close }: { status: Status; others: Statu
   return (
     <Dialog title={trf('deleteStatusTitle', status.name)} close={close}>
       <label className="muted">{tr('moveTasksTo')}{' '}
-        <select aria-label={tr('moveTasksTo')} value={moveTo} onChange={(e) => setMoveTo(Number(e.target.value))}>
+        <select aria-label={tr('moveTasksToLabel')} value={moveTo} onChange={(e) => setMoveTo(Number(e.target.value))}>
           {others.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
       </label>

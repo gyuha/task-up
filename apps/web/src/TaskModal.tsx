@@ -40,7 +40,7 @@ export function TaskModal({ id, close, hold }: { id: number; close: () => void; 
   };
   // 다른 리스트의 태스크를 열었거나 보는 중에 옮겨졌으면 그 리스트로 따라간다. 쓰던 글이나 저장이 남았으면 끝난 뒤에 간다.
   const home = lists.find((l) => l.id === task?.listId);
-  if (task && home && task.listId !== list.id && !editing && !busy && !hold) return <Navigate to={`/l/${home.code}/${view}?task=${task.code}`} replace />;
+  if (task && home && list && task.listId !== list.id && !editing && !busy && !hold) return <Navigate to={`/l/${home.code}/${view}?task=${task.code}`} replace />;
   return createPortal(
     <div className="overlay" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div className="task-modal" role="dialog" aria-label={task?.title ?? 'Task'}>
@@ -48,11 +48,11 @@ export function TaskModal({ id, close, hold }: { id: number; close: () => void; 
           <button className="tool" aria-label="Previous task" disabled={index <= 0} onClick={() => openTask(tasks[index - 1].id)}><ChevronUp size={17} /></button>
           <button className="tool" aria-label="Next task" disabled={index < 0 || index === tasks.length - 1} onClick={() => openTask(tasks[index + 1].id)}><ChevronDown size={17} /></button>
           <span className="space-badge small" style={{ background: space.color }}>{space.name[0].toUpperCase()}</span>
-          <span className="muted">{space.name} /</span><ListChecks size={15} /><b>{list.name}</b>
+          <span className="muted">{space.name} /</span><ListChecks size={15} /><b>{(home ?? list)?.name}</b>
           <span className="grow" />
           <Viewers taskId={id} />
           {task && !task.parentId && (
-            <ListPicker className="tool" button={<FolderInput size={16} />} pick={(listId) => send.mutate(['PATCH', `tasks/${id}/list`, { listId }])} />
+            <ListPicker className="tool" current={task.listId} button={<FolderInput size={16} />} pick={(listId) => send.mutate(['PATCH', `tasks/${id}/list`, { listId }])} />
           )}
           {task && (
             <button className="tool" aria-label={task.archived ? 'Restore task' : 'Archive task'} title={task.archived ? 'Restore' : 'Archive'} onClick={() => update(id, { archived: !task.archived })}>

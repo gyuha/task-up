@@ -5,7 +5,7 @@ import { addDays, dueLabel, today, weekday } from './dates';
 
 export const GROUPS = { status: 'Status', assignee: 'Assignee', priority: 'Priority', dueDate: 'Due date' };
 export const SORTS = { manual: 'Manual', title: 'Name', dueDate: 'Due date', priority: 'Priority', createdAt: 'Date created' };
-export const COLUMNS = { assignee: 'Assignee', dueDate: 'Due date', priority: 'Priority', status: 'Status', startDate: 'Start date', tags: 'Tags', createdAt: 'Date created' };
+export const COLUMNS = { list: 'List', assignee: 'Assignee', dueDate: 'Due date', priority: 'Priority', status: 'Status', startDate: 'Start date', tags: 'Tags', createdAt: 'Date created' };
 export type GroupBy = keyof typeof GROUPS;
 export type SortBy = keyof typeof SORTS;
 /** 기본 열이거나, 사용자 필드(`field:<id>`) */
@@ -19,9 +19,9 @@ type Settings = { groupBy: GroupBy; sortBy: SortBy; columns: Column[]; collapsed
 const DEFAULTS: Settings = { groupBy: 'status', sortBy: 'manual', columns: ['assignee', 'dueDate', 'priority'], collapsed: [] };
 
 /** 리스트별 보기 설정. 이 브라우저에만 저장한다. */
-export function useViewSettings(listId: number) {
-  const key = `taskup:view:${listId}`;
-  const [settings, setSettings] = useState<Settings>(() => ({ ...DEFAULTS, ...JSON.parse(localStorage.getItem(key) ?? '{}') }));
+export function useViewSettings(id: number | string, defaults: Partial<Settings> = {}) {
+  const key = `taskup:view:${id}`;
+  const [settings, setSettings] = useState<Settings>(() => ({ ...DEFAULTS, ...defaults, ...JSON.parse(localStorage.getItem(key) ?? '{}') }));
   const change = (patch: Partial<Settings>) => {
     const next = { ...settings, ...patch };
     localStorage.setItem(key, JSON.stringify(next));

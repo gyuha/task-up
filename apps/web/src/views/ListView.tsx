@@ -93,11 +93,12 @@ function GroupSection({ group, ...selection }: { group: Group } & Selection) {
 }
 
 function Cell({ column, task, change }: { column: Column; task: Task; change: (patch: Patch) => void }) {
-  const { space, statusOf } = useList();
+  const { space, lists, statusOf } = useList();
   const props = { className: 'cell', value: task, onChange: change };
   const custom = space.fields.find((f) => fieldColumn(f.id) === column);
   if (custom) return <FieldInput className="cell" field={custom} value={task.fields[custom.id]} onChange={(value) => change({ fields: { [custom.id]: value } })} />;
   switch (column as keyof typeof COLUMNS) {
+    case 'list': return <span className="cell ellipsis">{lists.find((l) => l.id === task.listId)?.name}</span>;
     case 'assignee': return <AssigneeField {...props} />;
     case 'dueDate': return <DateField {...props} />;
     case 'startDate': return <DateField {...props} show="startDate" />;

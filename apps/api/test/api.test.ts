@@ -76,6 +76,26 @@ describe('Space와 List', () => {
   });
 });
 
+describe('Space 태스크 합치기', () => {
+  it('Space의 모든 리스트의 태스크를 리스트 순서대로 합쳐 돌려준다', async () => {
+    const { body: sp } = await alice.post('/api/spaces').send({ name: 'Merge' }).expect(201);
+    const first = (await alice.get('/api/spaces')).body.find((s: any) => s.id === sp.id).lists[0];
+    const second = (await alice.post(`/api/spaces/${sp.id}/lists`).send({ name: 'Second' }).expect(201)).body;
+    const add = (id: number, title: string) => alice.post(`/api/lists/${id}/tasks`).send({ title }).expect(201);
+    await add(second.id, 'b1');
+    await add(first.id, 'a1');
+    await add(first.id, 'a2');
+    const merged = (await alice.get(`/api/spaces/${sp.id}/tasks`).expect(200)).body;
+    expect(merged.map((t: any) => t.title)).toEqual(['a1', 'a2', 'b1']);
+    expect(merged.map((t: any) => t.listId)).toEqual([first.id, first.id, second.id]);
+    // 다른 Space의 태스크는 섞이지 않는다.
+    expect(merged.map((t: any) => t.title)).not.toContain('gone');
+    await alice.get('/api/spaces/999999/tasks').expect(404);
+    await request(app.getHttpServer()).get(`/api/spaces/${sp.id}/tasks`).expect(401);
+    await alice.delete(`/api/spaces/${sp.id}`).expect(204);
+  });
+});
+
 describe('상태 편집', () => {
   it('만들고, 바꾸고, 순서를 옮기고, 태스크를 잃지 않고 지운다', async () => {
     const { body } = await alice.post('/api/spaces').send({ name: 'Flow' }).expect(201);
@@ -434,8 +454,10 @@ describe('가입 승인과 관리', () => {
     expect((await alice.get('/api/users')).body.map((u: any) => u.email)).not.toContain('wait@test.dev');
   });
 
-  it('ALLOW_SIGNUP=false 이면 사용자가 있을 때 가입을 막는다', async () => {
-    process.env.ALLOW_SIGNUP = 'false';
+  it('관리자가 가입을 닫으면 사용자가 있을 때 가입을 막는다', async () => {
+    await bob.patch('/api/settings').send({ allowSignup: false }).expect(403); // 관리자만 바꾼다
+    await alice.patch('/api/settings').send({ allowSignup: false }).expect(200);
+    expect((await alice.get('/api/settings')).body).toMatchObject({ allowSignup: false });
     try {
       const res = await signup('closed@test.dev').expect(403);
       expect(res.body.message).toMatch(/closed/);
@@ -443,7 +465,7 @@ describe('가입 승인과 관리', () => {
       expect((await alice.get('/api/admin/users')).body.map((u: any) => u.email)).not.toContain('closed@test.dev');
       await guest().post('/api/auth/login').send({ email: 'bob@test.dev', password: 'password1' }).expect(200); // 로그인은 그대로
     } finally {
-      delete process.env.ALLOW_SIGNUP;
+      await alice.patch('/api/settings').send({ allowSignup: true }).expect(200);
     }
     await signup('closed@test.dev').expect(201); // 다시 열면 가입된다
     const row = (await alice.get('/api/admin/users')).body.find((u: any) => u.email === 'closed@test.dev');
@@ -502,10 +524,10 @@ describe('가입 승인과 관리', () => {
   });
 
   it('설정: 누구나 읽고 관리자만 바꾸며, 승인을 끄면 바로 가입된다', async () => {
-    expect((await bob.get('/api/settings').expect(200)).body).toEqual({ name: 'Task Up', requireApproval: true });
+    expect((await bob.get('/api/settings').expect(200)).body).toEqual({ name: 'Task Up', requireApproval: true, allowSignup: true });
     await bob.patch('/api/settings').send({ name: 'Hacked' }).expect(403);
     await alice.patch('/api/settings').send({ name: '' }).expect(400);
-    expect((await alice.patch('/api/settings').send({ name: 'Acme', requireApproval: false }).expect(200)).body).toEqual({ name: 'Acme', requireApproval: false });
+    expect((await alice.patch('/api/settings').send({ name: 'Acme', requireApproval: false }).expect(200)).body).toEqual({ name: 'Acme', requireApproval: false, allowSignup: true });
     const open = await signup('open@test.dev').expect(201);
     expect(open.body.status).toBe('active');
     expect(open.headers['set-cookie']).toBeDefined();

@@ -13,6 +13,7 @@ import { trim } from './util.js';
 class SettingsDto {
   @IsOptional() @trim @IsString() @IsNotEmpty() @MaxLength(60) name?: string;
   @IsOptional() @IsBoolean() requireApproval?: boolean;
+  @IsOptional() @IsBoolean() allowSignup?: boolean;
 }
 
 class UserUpdateDto {
@@ -20,7 +21,7 @@ class UserUpdateDto {
   @IsOptional() @IsIn(['active', 'disabled']) status?: 'active' | 'disabled';
 }
 
-const DEFAULTS = { name: 'Task Up', requireApproval: 'true' };
+const DEFAULTS = { name: 'Task Up', requireApproval: 'true', allowSignup: 'true' };
 
 @Injectable()
 export class AdminService implements OnApplicationBootstrap {
@@ -40,12 +41,14 @@ export class AdminService implements OnApplicationBootstrap {
 
   async read() {
     const rows = new Map((await this.settings.find()).map((s) => [s.key, s.value]));
-    return { name: rows.get('name') ?? DEFAULTS.name, requireApproval: (rows.get('requireApproval') ?? DEFAULTS.requireApproval) !== 'false' };
+    const flag = (key: 'requireApproval' | 'allowSignup') => (rows.get(key) ?? DEFAULTS[key]) !== 'false';
+    return { name: rows.get('name') ?? DEFAULTS.name, requireApproval: flag('requireApproval'), allowSignup: flag('allowSignup') };
   }
 
   async update(dto: SettingsDto) {
     if (dto.name !== undefined) await this.settings.save({ key: 'name', value: dto.name });
     if (dto.requireApproval !== undefined) await this.settings.save({ key: 'requireApproval', value: String(dto.requireApproval) });
+    if (dto.allowSignup !== undefined) await this.settings.save({ key: 'allowSignup', value: String(dto.allowSignup) });
     this.live.changed();
     return this.read();
   }

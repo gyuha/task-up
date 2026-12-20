@@ -3,7 +3,7 @@ import { useMe, useSpaces } from './api';
 import { I18nProvider } from './i18n';
 import { LightboxHost } from './Lightbox';
 import { DocsPage } from './DocsPage';
-import { ListPage } from './ListPage';
+import { ListPage, SpacePage } from './ListPage';
 import { Login } from './Login';
 import { SettingsPage } from './settings/SettingsPage';
 import { Shell } from './Shell';
@@ -21,6 +21,7 @@ export function App() {
           <Route path="/docs/*" element={<DocsPage />} />
           <Route path="/settings/:page" element={<SettingsPage me={me.data} />} />
           <Route path="/l/:listId/:view" element={<ListPage me={me.data} />} />
+          <Route path="/s/:spaceId/:view" element={<SpacePage me={me.data} />} />
           <Route path="*" element={<Home />} />
         </Route>
       </Routes>

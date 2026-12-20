@@ -29,6 +29,16 @@ export function General({ me }: { me: Account }) {
         <h3>{t('signUps')}</h3>
         <label className="settings-toggle">
           <input
+            type="checkbox" checked={workspace.allowSignup} disabled={!admin}
+            onChange={(e) => send.mutate(['PATCH', 'settings', { allowSignup: e.target.checked }])}
+          />
+          <span>
+            {t('allowSignup')}
+            <span className="muted"> {t('allowSignupDesc')}</span>
+          </span>
+        </label>
+        <label className="settings-toggle">
+          <input
             type="checkbox" checked={workspace.requireApproval} disabled={!admin}
             onChange={(e) => send.mutate(['PATCH', 'settings', { requireApproval: e.target.checked }])}
           />
