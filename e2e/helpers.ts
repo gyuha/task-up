@@ -35,7 +35,13 @@ export async function join(browser: Browser, page: Page, name: string) {
   const context = await browser.newContext({ baseURL: new URL(page.url()).origin, viewport: { width: 1440, height: 900 }, locale: 'en-US' });
   const other = await context.newPage();
   const email = `${Math.random().toString(36).slice(2)}@e2e.dev`;
-  expect((await other.request.post('/api/auth/register', { data: { email, password: 'password1', name } })).status()).toBe(201);
+  const joined = await other.request.post('/api/auth/register', { data: { email, password: 'password1', name } });
+  expect(joined.status()).toBe(201);
+  // Space는 멤버만 보므로, 먼저 열어 둔 사용자가 관리하는 Space의 편집자로 넣어 준다.
+  const { id } = await joined.json();
+  for (const space of await (await page.request.get('/api/spaces')).json()) {
+    if (space.myRole === 'admin') expect((await page.request.put(`/api/spaces/${space.id}/members/${id}`, { data: { role: 'editor' } })).status()).toBe(204);
+  }
   await other.goto(page.url());
   await expect(other.getByRole('navigation', { name: 'Views' })).toBeVisible();
   return other;

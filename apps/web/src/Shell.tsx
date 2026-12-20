@@ -73,13 +73,17 @@ export function Shell({ me }: { me: Account }) {
                   <span className="space-badge" style={{ background: space.color }}>{space.name[0].toUpperCase()}</span>
                   <span className="ellipsis grow">{space.name}</span>
                 </NavLink>
-                <RowMenu
-                  label={`Space menu: ${space.name}`}
-                  statuses={() => setEditingStatuses(space.id)}
-                  rename={() => rename('Space', `spaces/${space.id}`, space.name)}
-                  remove={() => remove(`spaces/${space.id}`, space.name)}
-                />
-                <button className="side-action" aria-label={`New List in ${space.name}`} title="New List" onClick={() => newList(space)}><Plus size={16} /></button>
+                {space.myRole === 'admin' && (
+                  <>
+                    <RowMenu
+                      label={`Space menu: ${space.name}`}
+                      statuses={() => setEditingStatuses(space.id)}
+                      rename={() => rename('Space', `spaces/${space.id}`, space.name)}
+                      remove={() => remove(`spaces/${space.id}`, space.name)}
+                    />
+                    <button className="side-action" aria-label={`New List in ${space.name}`} title="New List" onClick={() => newList(space)}><Plus size={16} /></button>
+                  </>
+                )}
               </div>
               <div className="side-lists">
                 {space.lists.map((list) => (
@@ -88,11 +92,13 @@ export function Shell({ me }: { me: Account }) {
                       <ListChecks size={15} /><span className="ellipsis grow">{list.name}</span>
                       <span className="count">{list.taskCount}</span>
                     </NavLink>
-                    <RowMenu
-                      label={`List menu: ${list.name}`}
-                      rename={() => rename('List', `lists/${list.id}`, list.name)}
-                      remove={() => remove(`lists/${list.id}`, list.name)}
-                    />
+                    {space.myRole === 'admin' && (
+                      <RowMenu
+                        label={`List menu: ${list.name}`}
+                        rename={() => rename('List', `lists/${list.id}`, list.name)}
+                        remove={() => remove(`lists/${list.id}`, list.name)}
+                      />
+                    )}
                   </div>
                 ))}
               </div>

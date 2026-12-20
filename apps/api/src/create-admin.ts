@@ -66,8 +66,8 @@ if (existing) {
   console.log(`기존 사용자 ${email}을(를) 관리자로 지정했습니다.${password ? ' 비밀번호도 바꿨습니다.' : ''}`);
 } else {
   if (!name.trim() || name.trim().length > 60) fail('이름은 1자 이상 60자 이하여야 합니다.');
-  await users.save({ email, name: name.trim(), color: '#3e63dd', passwordHash: await hashPassword(password!), role: 'admin', status: 'active' });
-  await app.get(SpacesService).ensureDefault();
+  const created = await users.save({ email, name: name.trim(), color: '#3e63dd', passwordHash: await hashPassword(password!), role: 'admin', status: 'active' });
+  await app.get(SpacesService).ensureDefault(created.id);
   console.log(`관리자 ${email}을(를) 만들었습니다.`);
 }
 rl.close();

@@ -10,7 +10,7 @@ test('한 사람의 생성, 변경, 이동, 댓글, 삭제가 다른 사람 화�
   await expect(column('할일').getByText('공유 작업')).toBeVisible();
 
   await page.request.post(`/api/lists/${listId}/tasks`, { data: { title: '새로 온 작업', statusId: space.statuses[0].id } });
-  await expect(column('아이디어').getByText('새로 온 작업')).toBeVisible();
+  await expect(column('할일').getByText('새로 온 작업')).toBeVisible();
 
   const target = page.getByRole('region', { name: '진행중', exact: true });
   await target.scrollIntoViewIfNeeded();

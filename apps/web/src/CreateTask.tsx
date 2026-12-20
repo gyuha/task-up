@@ -9,7 +9,7 @@ import { Dialog, StatusIcon, StatusPill, useEscape } from './ui';
 function useDraft(preset: Patch, listId?: number) {
   const { space, create } = useList();
   const empty: TaskFields = {
-    title: '', statusId: (space.statuses.find((s) => s.type === 'active') ?? space.statuses[0]).id,
+    title: '', statusId: space.statuses[0].id,
     priority: null, startDate: null, dueDate: null, assigneeIds: [], tagIds: [], ...preset,
   };
   const [draft, setDraft] = useState<TaskFields & { description?: string }>(empty);

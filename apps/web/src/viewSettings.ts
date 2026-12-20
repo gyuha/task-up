@@ -51,7 +51,7 @@ export function groupTasks(tasks: Task[], by: GroupBy, { statuses, users, priori
   const now = today();
   switch (by) {
     case 'status':
-      return statuses.map((s) => ({ key: `s${s.id}`, name: s.name, status: s, patch: { statusId: s.id }, tasks: tasks.filter((t) => t.statusId === s.id) })).reverse();
+      return statuses.map((s) => ({ key: `s${s.id}`, name: s.name, status: s, patch: { statusId: s.id }, tasks: tasks.filter((t) => t.statusId === s.id) }));
     case 'assignee':
       return [
         ...users.map((u) => ({ key: `u${u.id}`, name: u.name, user: u, patch: { assigneeIds: [u.id] }, tasks: tasks.filter((t) => t.assigneeIds.includes(u.id)) })),

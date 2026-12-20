@@ -32,6 +32,7 @@ beforeAll(async () => {
   ids = (await alice.get('/api/users')).body.map((u: any) => u.id);
   space = (await alice.get('/api/spaces').expect(200)).body[0];
   listId = space.lists[0].id;
+  await alice.put(`/api/spaces/${space.id}/members/${pending.id}`).send({ role: 'editor' }).expect(204);
 });
 
 afterAll(async () => {
@@ -82,7 +83,7 @@ describe('오래된 화면에서 저장', () => {
   });
 
   it('기준 태스크가 다른 열로 갔으면 맨 뒤로 옮긴다', async () => {
-    const [from, to] = [space.statuses[5].id, space.statuses[6].id];
+    const [from, to] = [space.statuses[0].id, space.statuses[2].id];
     const [gone, last, moved] = [await newTask({ title: 'gone', statusId: from }), await newTask({ title: 'last', statusId: to }), await newTask({ title: 'moved', statusId: from })];
     await alice.patch(`/api/tasks/${moved.id}/move`).send({ statusId: to, afterId: gone.id }).expect(204);
     const column = (await alice.get(`/api/lists/${listId}/tasks`)).body.filter((t: any) => t.statusId === to);

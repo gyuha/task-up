@@ -14,7 +14,8 @@ import { diskStorage } from 'multer';
 import { randomUUID } from 'node:crypto';
 import { unlink } from 'node:fs/promises';
 import { In, IsNull, Repository } from 'typeorm';
-import { CurrentUser } from './auth.js';
+import { AccessService } from './access.js';
+import { CurrentUser } from './current-user.js';
 import { uploadDir } from './config.js';
 import { matchesText } from './hangul.js';
 import { Activity, Attachment, ChecklistItem, Comment, CustomField, Dependency, FieldValue, Status, Tag, Task, TaskList, User } from './entities.js';
@@ -440,10 +441,12 @@ export class TasksService {
     if (kept.length) await this.fieldValues.insert(kept);
   }
 
-  async search(q: string) {
+  /** listIds: 이 사용자가 접근할 수 있는 리스트만 찾는다. */
+  async search(q: string, listIds: number[]) {
+    if (!listIds.length) return [];
     // 자소·초성 검색은 SQL로 표현할 수 없어, 제목만 읽어 여기서 거른다.
     const all = await this.tasks.createQueryBuilder('t').select(['t.id', 't.title', 't.statusId', 't.listId'])
-      .where('t.archived = 0').orderBy('t.id', 'DESC').getMany();
+      .where('t.archived = 0 AND t.listId IN (:...listIds)', { listIds }).orderBy('t.id', 'DESC').getMany();
     return all.filter((t) => matchesText(t.title, q)).slice(0, 20);
   }
 
@@ -543,85 +546,121 @@ const upload = FileInterceptor('file', {
   limits: { fileSize: 20 * 1024 * 1024 },
 });
 
+/** 요청 본문이 가리키는 대상이 없거나 볼 수 없으면 잘못된 요청이다. */
+const unknown = (message: string) => (error: unknown) => {
+  throw error instanceof NotFoundException ? new BadRequestException(message) : error;
+};
+
 @Controller()
 export class TasksController {
-  constructor(private service: TasksService, private spaces: SpacesService) {}
+  constructor(private service: TasksService, private spaces: SpacesService, private access: AccessService) {}
 
   @Get('lists/:id/tasks')
-  findByList(@Param('id', ParseIntPipe) id: number) { return this.service.findByList(id); }
+  async findByList(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: User) {
+    await this.access.guard(user, 'list', id, 'viewer');
+    return this.service.findByList(id);
+  }
 
   @Get('spaces/:id/tasks')
-  findBySpace(@Param('id', ParseIntPipe) id: number) { return this.service.findBySpace(id); }
+  async findBySpace(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: User) {
+    await this.access.guard(user, 'space', id, 'viewer');
+    return this.service.findBySpace(id);
+  }
 
   @Post('lists/:id/tasks')
-  create(@Param('id', ParseIntPipe) id: number, @Body() dto: CreateTaskDto, @CurrentUser() user: User) {
+  async create(@Param('id', ParseIntPipe) id: number, @Body() dto: CreateTaskDto, @CurrentUser() user: User) {
+    await this.access.guard(user, 'list', id, 'editor');
     return this.service.create(id, dto, user);
   }
 
   @Get('tasks')
-  search(@Query('q') q?: string) { return this.service.search(String(q ?? '')); }
+  async search(@Query('q') q: string | undefined, @CurrentUser() user: User) {
+    return this.service.search(String(q ?? ''), await this.access.listIds(user));
+  }
 
   /** 숫자 id나 5자리 코드 어느 쪽으로도 찾는다. */
   @Get('tasks/:id')
-  async findOne(@Param('id') key: string) { return this.service.findOne(await this.service.idOf(key)); }
+  async findOne(@Param('id') key: string, @CurrentUser() user: User) {
+    const id = await this.service.idOf(key);
+    await this.access.guard(user, 'task', id, 'viewer');
+    return this.service.findOne(id);
+  }
 
   @Patch('tasks/:id')
-  update(@Param('id', ParseIntPipe) id: number, @Body() dto: PatchTaskDto, @CurrentUser() user: User) {
+  async update(@Param('id', ParseIntPipe) id: number, @Body() dto: PatchTaskDto, @CurrentUser() user: User) {
+    await this.access.guard(user, 'task', id, 'editor');
     return this.service.update(id, dto, user);
   }
 
   @Patch('tasks/:id/move') @HttpCode(204)
-  move(@Param('id', ParseIntPipe) id: number, @Body() dto: MoveTaskDto, @CurrentUser() user: User) {
+  async move(@Param('id', ParseIntPipe) id: number, @Body() dto: MoveTaskDto, @CurrentUser() user: User) {
+    await this.access.guard(user, 'task', id, 'editor');
     return this.service.move(id, dto, user);
   }
 
   @Patch('tasks/:id/list') @HttpCode(204)
-  moveToList(@Param('id', ParseIntPipe) id: number, @Body() dto: MoveToListDto, @CurrentUser() user: User) {
+  async moveToList(@Param('id', ParseIntPipe) id: number, @Body() dto: MoveToListDto, @CurrentUser() user: User) {
+    await this.access.guard(user, 'task', id, 'editor');
+    await this.access.guard(user, 'list', dto.listId, 'editor').catch(unknown('Unknown list'));
     return this.service.moveToList(id, dto.listId, user);
   }
 
   @Post('tasks/:id/dependencies') @HttpCode(204)
-  addDependency(@Param('id', ParseIntPipe) id: number, @Body() dto: DependencyDto, @CurrentUser() user: User) {
+  async addDependency(@Param('id', ParseIntPipe) id: number, @Body() dto: DependencyDto, @CurrentUser() user: User) {
+    await this.access.guard(user, 'task', id, 'editor');
+    await this.access.guard(user, 'task', dto.dependsOnId, 'viewer').catch(unknown('Unknown task'));
     return this.service.addDependency(id, dto.dependsOnId, user);
   }
 
   @Delete('tasks/:id/dependencies/:dependsOnId') @HttpCode(204)
-  removeDependency(
+  async removeDependency(
     @Param('id', ParseIntPipe) id: number, @Param('dependsOnId', ParseIntPipe) dependsOnId: number, @CurrentUser() user: User,
   ) {
+    await this.access.guard(user, 'task', id, 'editor');
     return this.service.removeDependency(id, dependsOnId, user);
   }
 
   @Delete('tasks/:id') @HttpCode(204)
-  remove(@Param('id', ParseIntPipe) id: number) { return this.spaces.removeTask(id); }
+  async remove(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: User) {
+    await this.access.guard(user, 'task', id, 'editor');
+    return this.spaces.removeTask(id);
+  }
 
   @Post('tasks/:id/comments')
-  addComment(@Param('id', ParseIntPipe) id: number, @Body() dto: CommentDto, @CurrentUser() user: User) {
+  async addComment(@Param('id', ParseIntPipe) id: number, @Body() dto: CommentDto, @CurrentUser() user: User) {
+    await this.access.guard(user, 'task', id, 'editor');
     return this.service.addComment(id, dto.body, user);
   }
 
   @Patch('comments/:id') @HttpCode(204)
-  updateComment(@Param('id', ParseIntPipe) id: number, @Body() dto: CommentDto, @CurrentUser() user: User) {
+  async updateComment(@Param('id', ParseIntPipe) id: number, @Body() dto: CommentDto, @CurrentUser() user: User) {
+    await this.access.guard(user, 'comment', id, 'editor');
     return this.service.updateComment(id, dto.body, user);
   }
 
   @Delete('comments/:id') @HttpCode(204)
-  removeComment(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: User) {
+  async removeComment(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: User) {
+    await this.access.guard(user, 'comment', id, 'editor');
     return this.service.removeComment(id, user);
   }
 
   @Post('tasks/:id/checklist')
-  addChecklistItem(@Param('id', ParseIntPipe) id: number, @Body() dto: ChecklistDto) {
+  async addChecklistItem(@Param('id', ParseIntPipe) id: number, @Body() dto: ChecklistDto, @CurrentUser() user: User) {
+    await this.access.guard(user, 'task', id, 'editor');
     return this.service.addChecklistItem(id, dto.title);
   }
 
   @Patch('checklist/:id') @HttpCode(204)
-  updateChecklistItem(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateChecklistDto) {
+  async updateChecklistItem(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateChecklistDto, @CurrentUser() user: User) {
+    await this.access.guard(user, 'checklist', id, 'editor');
     return this.service.updateChecklistItem(id, dto);
   }
 
   @Delete('checklist/:id') @HttpCode(204)
-  removeChecklistItem(@Param('id', ParseIntPipe) id: number) { return this.service.removeChecklistItem(id); }
+  async removeChecklistItem(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: User) {
+    await this.access.guard(user, 'checklist', id, 'editor');
+    return this.service.removeChecklistItem(id);
+  }
 
   @Post('tasks/:id/attachments') @UseInterceptors(upload)
   async addAttachment(
@@ -631,6 +670,7 @@ export class TasksController {
   ) {
     if (!file) throw new BadRequestException('file is required');
     try {
+      await this.access.guard(user, 'task', id, 'editor');
       return await this.service.addAttachment(id, file, user);
     } catch (error) {
       await unlink(file.path);
@@ -639,7 +679,8 @@ export class TasksController {
   }
 
   @Get('attachments/:id')
-  async download(@Param('id', ParseIntPipe) id: number, @Res() res: Response) {
+  async download(@Param('id', ParseIntPipe) id: number, @Res() res: Response, @CurrentUser() user: User) {
+    await this.access.guard(user, 'attachment', id, 'viewer');
     const { name, mime, file } = await this.service.attachmentFile(id);
     const inline = INLINE_MIME.includes(mime);
     res.attachment(name);
@@ -650,5 +691,8 @@ export class TasksController {
   }
 
   @Delete('attachments/:id') @HttpCode(204)
-  removeAttachment(@Param('id', ParseIntPipe) id: number) { return this.spaces.removeAttachment(id); }
+  async removeAttachment(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: User) {
+    await this.access.guard(user, 'attachment', id, 'editor');
+    return this.spaces.removeAttachment(id);
+  }
 }

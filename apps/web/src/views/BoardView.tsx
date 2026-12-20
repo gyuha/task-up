@@ -47,7 +47,7 @@ function pan(e: PointerEvent<HTMLElement>) {
 }
 
 function Column({ status, ...selection }: { status: Status } & Selection) {
-  const { tasks, space, move, view, setView, update } = useList();
+  const { tasks, space, canEdit, move, view, setView, update } = useList();
   const { t: tt } = useI18n();
   const send = useSend();
   const [adding, setAdding] = useState(false);
@@ -105,13 +105,13 @@ function Column({ status, ...selection }: { status: Status } & Selection) {
             </Menu>
           )}
         </Popover>
-        <button className="tool" aria-label={trf('addTaskTo', status.name)} title={tt('addTask')} onClick={() => setAdding(true)}><Plus size={16} /></button>
+        {canEdit && <button className="tool" aria-label={trf('addTaskTo', status.name)} title={tt('addTask')} onClick={() => setAdding(true)}><Plus size={16} /></button>}
       </header>
       <div className="cards">
         {cards.map((t) => <Card key={t.id} task={t} {...selection} />)}
         {adding
           ? <InlineCreate card preset={{ statusId: status.id }} close={() => setAdding(false)} />
-          : <button className="add-card" style={{ color: status.color }} onClick={() => setAdding(true)}><Plus size={15} /> {tt('addTask')}</button>}
+          : canEdit && <button className="add-card" style={{ color: status.color }} onClick={() => setAdding(true)}><Plus size={15} /> {tt('addTask')}</button>}
       </div>
       {dialog === 'rename' && (
         <NameDialog title="Rename status" initial={status.name} close={() => setDialog(null)} submit={(name) => send.mutate(['PATCH', `statuses/${status.id}`, { name }])} />

@@ -1,6 +1,7 @@
-import { Archive, ArchiveRestore, FolderInput, Trash2, X } from 'lucide-react';
+import { Archive, ArchiveRestore, CheckCheck, FolderInput, Trash2, X } from 'lucide-react';
 import { useSend, type Patch, type Task } from './api';
 import { useList } from './context';
+import { trf, useI18n } from './i18n';
 import { AssigneeField, DateField, PriorityField, StatusField, TagField } from './fields';
 import { ListPicker } from './ListPicker';
 
@@ -8,8 +9,9 @@ import { ListPicker } from './ListPicker';
 const common = (tasks: Task[], key: 'assigneeIds' | 'tagIds') => tasks[0][key].filter((id) => tasks.every((t) => t[key].includes(id)));
 const same = <K extends 'priority' | 'startDate' | 'dueDate' | 'statusId'>(tasks: Task[], key: K) => (tasks.every((t) => t[key] === tasks[0][key]) ? tasks[0][key] : null);
 
-export function BulkBar({ tasks, clear }: { tasks: Task[]; clear: () => void }) {
+export function BulkBar({ tasks, clear, allIds, select }: { tasks: Task[]; clear: () => void; allIds?: number[]; select?: (ids: number[]) => void }) {
   const { update } = useList();
+  const { t } = useI18n();
   const send = useSend();
   const value = {
     statusId: same(tasks, 'statusId') ?? 0, priority: same(tasks, 'priority'),
@@ -27,30 +29,36 @@ export function BulkBar({ tasks, clear }: { tasks: Task[]; clear: () => void }) 
       update(t.id, next);
     }
   };
+  const allSelected = !!allIds && allIds.every((id) => tasks.some((t) => t.id === id));
   const archived = tasks.every((t) => t.archived);
   const moveTo = async (listId: number) => {
     await Promise.allSettled(tasks.map((t) => send.mutateAsync(['PATCH', `tasks/${t.id}/list`, { listId }])));
     clear();
   };
   const remove = async () => {
-    if (!confirm(`Delete ${tasks.length} tasks? This cannot be undone.`)) return;
+    if (!confirm(trf('confirmDeleteTasks', String(tasks.length)))) return;
     await Promise.allSettled(tasks.map((t) => send.mutateAsync(['DELETE', `tasks/${t.id}`])));
     clear();
   };
   return (
-    <div className="bulk-bar" role="toolbar" aria-label="Bulk actions">
-      <b>{tasks.length} selected</b>
-      <StatusField className="chip" value={value} onChange={change}>Status</StatusField>
-      <AssigneeField className="chip" value={value} onChange={change} empty="Assignee" />
-      <DateField className="chip" value={value} onChange={change} empty="Dates" />
-      <PriorityField className="chip" value={value} onChange={change} empty="Priority" />
-      <TagField className="chip" value={value} onChange={change} empty="Tags" />
+    <div className="bulk-bar" role="toolbar" aria-label={t('bulkActions')}>
+      <b>{trf('nSelected', String(tasks.length))}</b>
+      {allIds && select && (
+        <button type="button" className="chip" onClick={() => (allSelected ? clear() : select(allIds))}>
+          <CheckCheck size={14} /> {t(allSelected ? 'deselectAll' : 'selectAll')}
+        </button>
+      )}
+      <StatusField className="chip" value={value} onChange={change}>{t('col_status')}</StatusField>
+      <AssigneeField className="chip" value={value} onChange={change} empty={t('col_assignee')} />
+      <DateField className="chip" value={value} onChange={change} empty={t('dates')} />
+      <PriorityField className="chip" value={value} onChange={change} empty={t('col_priority')} />
+      <TagField className="chip" value={value} onChange={change} empty={t('col_tags')} />
       <ListPicker className="tool" button={<FolderInput size={15} />} pick={(listId) => void moveTo(listId)} />
-      <button className="tool" aria-label={archived ? 'Restore selected' : 'Archive selected'} title={archived ? 'Restore' : 'Archive'} onClick={() => { change({ archived: !archived }); clear(); }}>
+      <button className="tool" aria-label={t(archived ? 'restoreSelected' : 'archiveSelected')} title={t(archived ? 'restore' : 'archive')} onClick={() => { change({ archived: !archived }); clear(); }}>
         {archived ? <ArchiveRestore size={15} /> : <Archive size={15} />}
       </button>
-      <button className="tool" aria-label="Delete selected" title="Delete" onClick={() => void remove()}><Trash2 size={15} /></button>
-      <button className="tool" aria-label="Clear selection" title="Clear selection" onClick={clear}><X size={15} /></button>
+      <button className="tool" aria-label={t('deleteSelected')} title={t('delete')} onClick={() => void remove()}><Trash2 size={15} /></button>
+      <button className="tool" aria-label={t('clearSelection')} title={t('clearSelection')} onClick={clear}><X size={15} /></button>
     </div>
   );
 }

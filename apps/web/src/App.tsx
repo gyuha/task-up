@@ -1,6 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { useMe, useSpaces } from './api';
-import { I18nProvider } from './i18n';
+import { I18nProvider, useI18n } from './i18n';
 import { LightboxHost } from './Lightbox';
 import { DocsPage } from './DocsPage';
 import { ListPage, SpacePage } from './ListPage';
@@ -32,8 +32,9 @@ export function App() {
 
 function Home() {
   const spaces = useSpaces();
+  const { t } = useI18n();
   if (!spaces.data) return null;
   const list = spaces.data.flatMap((s) => s.lists)[0];
-  if (!list) return <p className="page-message">No lists yet. Create a Space or List from the sidebar.</p>;
+  if (!list) return <p className="page-message">{t('noSpaceAccess')}</p>;
   return <Navigate to={`/l/${list.code}/list`} replace />;
 }

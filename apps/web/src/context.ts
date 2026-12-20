@@ -4,6 +4,10 @@ import type { Base, Patch, Space, Status, Task, TaskList, User } from './api';
 
 type ListContext = {
   space: Space;
+  /** 태스크를 만들고 고칠 수 있는 역할(편집자·관리자)인가 */
+  canEdit: boolean;
+  /** Space 설정(상태·필드·태그·리스트·멤버)을 바꿀 수 있는 관리자인가 */
+  isAdmin: boolean;
   /** 리스트 화면이면 그 리스트, Space 화면(하위 리스트를 합친 보기)이면 null */
   list: TaskList | null;
   /** 이 화면이 보여 주는 Space의 리스트들 */

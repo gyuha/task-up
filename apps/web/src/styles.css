@@ -327,7 +327,7 @@ i.today { display: inline-grid; place-items: center; min-width: 20px; height: 20
 .detail-type .chip { height: 28px; padding: 0 9px; font-size: 13px; }
 .detail-title { display: block; width: 100%; height: 43px; padding: 4px 6px; font-size: 26px; font-weight: 600; line-height: 35px; border: 0; border-radius: 6px; }
 .detail-title:hover { background: #fafafa; }
-.fields { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; margin: 11px 0 20px; padding: 0 6px 24px; border-bottom: 1px solid var(--border); }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 4px 10px; margin: 11px 0 20px; padding: 0 6px 24px; border-bottom: 1px solid var(--border); }
 .field { display: flex; align-items: center; min-width: 0; height: 32px; }
 .field-label { display: flex; flex: none; align-items: center; gap: 6px; width: 136px; color: var(--text-2); }
 .field-value { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; height: 32px; padding: 0 8px; overflow: hidden; border-radius: 6px; }
@@ -652,7 +652,6 @@ time { flex: none; color: var(--text-3); font-size: 12px; }
 .doc-snippet { display: block; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .prop-row { display: flex; align-items: center; gap: 6px; padding: 2px 8px; min-height: 28px; }
 .prop-row label { display: flex; align-items: center; gap: 6px; }
-.field-label { display: grid; gap: 4px; margin-bottom: 10px; font-size: 12px; color: var(--text-2); }
 .opt-edit { display: grid; gap: 6px; margin-bottom: 8px; }
 .opt-edit .rule { display: flex; gap: 6px; }
 .props-panel { display: grid; gap: 2px; margin: 8px 0 12px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
@@ -839,3 +838,9 @@ tr:hover .db-handle { opacity: 1; }
   border: 0;
   background: transparent;
 }
+
+/* 보기 전용 Space: 셀을 눌러 값을 고치지 못하게 하고(행을 누르면 상세는 열린다), 역할 배지를 보여 준다. */
+.role-badge { margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--hover); color: var(--text-3); font-size: 12px; }
+.view.readonly .cell, .view.readonly .card .chip, .view.readonly .bar-handle { pointer-events: none; }
+.member-row { display: flex; align-items: center; gap: 8px; }
+.member-row .person { flex: 1; min-width: 0; }

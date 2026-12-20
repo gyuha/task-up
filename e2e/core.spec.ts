@@ -9,7 +9,8 @@ test('가입, 로그아웃, 로그인 오류, 로그인', async ({ page }) => {
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill('password1');
   await page.getByRole('button', { name: 'Sign up', exact: true }).click();
-  await expect(page.getByRole('navigation', { name: 'Views' })).toBeVisible();
+  // 새 사용자는 아직 어떤 Space의 멤버도 아니다.
+  await expect(page.getByText(/No lists yet/)).toBeVisible();
   await page.getByRole('button', { name: 'Account' }).click();
   await page.getByRole('button', { name: 'Log out' }).click();
   await page.getByLabel('Email').fill(email);
@@ -18,7 +19,7 @@ test('가입, 로그아웃, 로그인 오류, 로그인', async ({ page }) => {
   await expect(page.getByRole('alert')).toHaveText('Incorrect email or password');
   await page.getByLabel('Password').fill('password1');
   await page.getByRole('button', { name: 'Log in', exact: true }).click();
-  await expect(page.getByRole('navigation', { name: 'Views' })).toBeVisible();
+  await expect(page.getByText(/No lists yet/)).toBeVisible();
 });
 
 test('Space와 List를 만들고 이름을 바꾸고 지운다', async ({ page }) => {
@@ -149,7 +150,7 @@ test('상세 모달의 모든 항목이 저장된다', async ({ page }) => {
   await modal.getByLabel('Task title').click();
   await expect(modal.getByRole('link', { name: 'https://example.com/doc' })).toBeVisible();
   await modal.getByLabel('Change status').first().click();
-  await page.getByRole('button', { name: '작업대기' }).click();
+  await page.getByRole('button', { name: '진행중' }).click();
   await modal.getByLabel('Add subtask').fill('하위 작업');
   await page.keyboard.press('Enter');
   await modal.getByLabel('Add checklist item').fill('확인 항목');
@@ -171,7 +172,7 @@ test('상세 모달의 모든 항목이 저장된다', async ({ page }) => {
   await expect(modal.getByRole('checkbox', { name: '확인 항목' })).toBeChecked();
   await expect(modal.getByAltText('도면.png')).toHaveJSProperty('naturalWidth', 1);
   await expect(modal.locator('.comment')).toContainText('댓글입니다');
-  await expect(modal.locator('.feed')).toContainText(/You changed status from 할일 to 작업대기/);
+  await expect(modal.locator('.feed')).toContainText(/You changed status from 할일 to 진행중/);
   await page.keyboard.press('Escape');
   await expect(modal).toHaveCount(0);
 

@@ -22,7 +22,7 @@ export function ListView() {
   const all = groupTasks(sortTasks(tasks, view.sortBy), view.groupBy, { statuses, users, priorities: PRIORITIES });
   const filled = all.filter((g) => g.tasks.length);
   // 태스크가 없으면 추가할 곳이 필요하므로 모든 상태를 보여 준다.
-  const groups = filled.length || view.groupBy !== 'status' ? filled : all.toReversed();
+  const groups = filled.length || view.groupBy !== 'status' ? filled : all;
   const chosen = tasks.filter((t) => selected.includes(t.id));
   const selection = { selected, toggleSelected: (id: number) => setSelected((s) => toggle(s, id)) };
   return (
@@ -45,18 +45,18 @@ export function ListView() {
       </div>
       {groups.map((g) => <GroupSection key={g.key} group={g} {...selection} />)}
       {groups.length === 0 && <p className="page-message">{t('noTasks')}</p>}
-      {chosen.length > 0 && <BulkBar tasks={chosen} clear={() => setSelected([])} />}
+      {chosen.length > 0 && <BulkBar tasks={chosen} clear={() => setSelected([])} allIds={groups.flatMap((g) => g.tasks.map((t) => t.id))} select={setSelected} />}
     </div>
   );
 }
 
 function GroupSection({ group, ...selection }: { group: Group } & Selection) {
   const { t } = useI18n();
-  const { space, view, move, update, allTasks } = useList();
+  const { space, canEdit, view, move, update, allTasks } = useList();
   const [open, setOpen] = useState(true);
   const [adding, setAdding] = useState(false);
   const { status, name, tasks: rows } = group;
-  const draggable = view.groupBy === 'status' || view.groupBy === 'priority';
+  const draggable = canEdit && (view.groupBy === 'status' || view.groupBy === 'priority');
   const drop = (afterId: number | null) => ({
     onDragOver: (e: DragEvent) => { e.preventDefault(); e.currentTarget.classList.add('drop'); },
     onDragLeave: (e: DragEvent) => e.currentTarget.classList.remove('drop'),
@@ -85,7 +85,7 @@ function GroupSection({ group, ...selection }: { group: Group } & Selection) {
           {rows.map((t) => <Row key={t.id} task={t} drop={draggable ? drop(t.id) : undefined} {...selection} />)}
           {adding
             ? <InlineCreate preset={group.patch} close={() => setAdding(false)} />
-            : <button className="add-row" onClick={() => setAdding(true)}><CirclePlus size={14} /> {t('addTask')}</button>}
+            : canEdit && <button className="add-row" onClick={() => setAdding(true)}><CirclePlus size={14} /> {t('addTask')}</button>}
         </>
       )}
     </section>

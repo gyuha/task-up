@@ -70,14 +70,15 @@ test('Timeline 백로그에서 끌어 일정을 잡는다', async ({ page }) => 
 });
 
 test('Board: 빈 곳을 끌면 보드가 옆으로 움직인다', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 900 }); // 열이 4개뿐이라 좁은 화면에서만 옆으로 넘친다.
   await openList(page, 'board', [{ title: '카드' }]);
   const board = page.locator('.board');
   expect(await board.evaluate((el) => el.scrollLeft)).toBe(0);
   const box = (await board.boundingBox())!;
   const y = box.y + box.height - 40;
-  await page.mouse.move(box.x + 600, y);
+  await page.mouse.move(box.x + 400, y);
   await page.mouse.down();
-  await page.mouse.move(box.x + 300, y, { steps: 5 });
+  await page.mouse.move(box.x + 100, y, { steps: 5 });
   await page.mouse.up();
   expect(await board.evaluate((el) => el.scrollLeft)).toBeGreaterThan(200);
   // 카드는 여전히 끌어 옮길 수 있다.

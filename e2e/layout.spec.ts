@@ -12,7 +12,7 @@ async function near(locator: Locator, expected: Box, name: string) {
 }
 
 const open = (page: Page, view: string) =>
-  openList(page, view, [{ title: '첫 작업', status: '진행중' }, { title: '둘째', status: '진행중' }, { title: '보류', status: '작업 보류' }]);
+  openList(page, view, [{ title: '첫 작업', status: '진행중' }, { title: '둘째', status: '진행중' }, { title: '보류', status: '할일' }]);
 
 test('셸과 List', async ({ page }) => {
   await open(page, 'list');

@@ -1,10 +1,11 @@
 import {
   Column, CreateDateColumn, Entity, EntitySubscriberInterface, EventSubscriber, type InsertEvent, JoinTable, ManyToMany, ManyToOne, OneToMany,
-  PrimaryColumn, PrimaryGeneratedColumn, UpdateDateColumn, type Relation,
+  PrimaryColumn, PrimaryGeneratedColumn, Unique, UpdateDateColumn, type Relation,
 } from 'typeorm';
 
 export type UserRole = 'admin' | 'member';
 export type UserStatus = 'pending' | 'active' | 'disabled';
+export type SpaceRole = 'admin' | 'editor' | 'viewer';
 export type StatusType = 'open' | 'active' | 'done' | 'closed';
 export const FIELD_TYPES = ['text', 'number', 'dropdown', 'checkbox', 'date', 'url'] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
@@ -77,10 +78,23 @@ export class Space {
   @PrimaryGeneratedColumn() id: number;
   @Column() name: string;
   @Column() color: string;
+  @OneToMany(() => SpaceMember, (m) => m.space) members: Relation<SpaceMember[]>;
   @OneToMany(() => Status, (s) => s.space) statuses: Relation<Status[]>;
   @OneToMany(() => TaskList, (l) => l.space) lists: Relation<TaskList[]>;
   @OneToMany(() => Tag, (t) => t.space) tags: Relation<Tag[]>;
   @OneToMany(() => CustomField, (f) => f.space) fields: Relation<CustomField[]>;
+}
+
+/** Space마다 누가 어떤 권한으로 접근하는지. 관리자는 설정과 멤버, 편집자는 태스크, 보기 전용은 읽기만 한다. */
+@Entity()
+@Unique(['spaceId', 'userId'])
+export class SpaceMember {
+  @PrimaryGeneratedColumn() id: number;
+  @Column() spaceId: number;
+  @ManyToOne(() => Space, (s) => s.members, { onDelete: 'CASCADE' }) space: Relation<Space>;
+  @Column() userId: number;
+  @ManyToOne(() => User, { onDelete: 'CASCADE' }) user: Relation<User>;
+  @Column('varchar') role: SpaceRole;
 }
 
 @Entity()
@@ -238,5 +252,5 @@ export class CodeSubscriber implements EntitySubscriberInterface {
 }
 
 export const entities = [
-  User, Setting, OffidiaDoc, Session, ApiKey, Space, Status, TaskList, Tag, CustomField, FieldValue, Task, Dependency, ChecklistItem, Comment, Activity, Attachment,
+  User, Setting, OffidiaDoc, Session, ApiKey, Space, SpaceMember, Status, TaskList, Tag, CustomField, FieldValue, Task, Dependency, ChecklistItem, Comment, Activity, Attachment,
 ];

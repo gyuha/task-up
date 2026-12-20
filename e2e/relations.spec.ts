@@ -8,7 +8,7 @@ test('다른 리스트의 태스크까지 종속으로 잇고, 끝나면 막힘�
   const run = Date.now();
   const { space, post, listId } = await openList(page, 'list', [{ title: '배포' }]);
   const second = await post(`spaces/${space.id}/lists`, { name: 'QA' });
-  await post(`lists/${second.id}/tasks`, { title: `점검 ${run}`, statusId: space.statuses[2].id });
+  await post(`lists/${second.id}/tasks`, { title: `점검 ${run}`, statusId: space.statuses[1].id });
   await page.getByText('배포').click();
   await page.getByRole('button', { name: 'Add waiting on task' }).click();
   await page.getByLabel('Find a task').fill(String(run));

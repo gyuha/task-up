@@ -8,6 +8,7 @@ export type Account = User & {
   role: 'admin' | 'member'; status: 'pending' | 'active' | 'disabled'; createdAt: string; lastActiveAt: string | null;
 };
 export type Workspace = { name: string; requireApproval: boolean; allowSignup: boolean };
+export type SpaceRole = 'admin' | 'editor' | 'viewer';
 export type Status = { id: number; name: string; color: string; type: 'open' | 'active' | 'done' | 'closed'; position: number };
 export type Tag = { id: number; name: string; color: string };
 export type TaskList = { id: number; code: string; spaceId: number; name: string; taskCount: number };
@@ -16,7 +17,12 @@ export type FieldOption = { id: number; name: string; color: string };
 /** 텍스트·URL·날짜는 문자열, 숫자, 체크박스는 불리언, 드롭다운은 선택지 id */
 export type FieldValue = string | number | boolean;
 export type CustomField = { id: number; name: string; type: FieldType; options: FieldOption[]; position: number };
-export type Space = { id: number; name: string; color: string; statuses: Status[]; lists: TaskList[]; tags: Tag[]; fields: CustomField[] };
+export type Space = {
+  id: number; name: string; color: string; statuses: Status[]; lists: TaskList[]; tags: Tag[]; fields: CustomField[];
+  /** 내 역할. 워크스페이스 관리자는 모든 Space의 관리자다. */
+  myRole: SpaceRole;
+  members: { userId: number; role: SpaceRole }[];
+};
 
 export type TaskFields = {
   title: string;

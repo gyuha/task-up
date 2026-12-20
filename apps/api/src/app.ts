@@ -4,6 +4,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { InjectDataSource, TypeOrmModule } from '@nestjs/typeorm';
 import { DataSource, IsNull } from 'typeorm';
 import cookieParser from 'cookie-parser';
+import { AccessService } from './access.js';
 import { AdminController, AdminService } from './admin.js';
 import { AuthController, AuthGuard, AuthService } from './auth.js';
 import { dbFile } from './config.js';
@@ -38,7 +39,7 @@ export class CodeBackfill implements OnApplicationBootstrap {
     TypeOrmModule.forFeature(entities),
   ],
   controllers: [AdminController, AuthController, DocsController, SpacesController, TasksController],
-  providers: [Live, CodeBackfill, AdminService, AuthService, DocsService, SpacesService, TasksService, { provide: APP_GUARD, useClass: AuthGuard }],
+  providers: [Live, CodeBackfill, AccessService, AdminService, AuthService, DocsService, SpacesService, TasksService, { provide: APP_GUARD, useClass: AuthGuard }],
 })
 export class AppModule {}
 

@@ -30,6 +30,7 @@ beforeAll(async () => {
   await bob.post('/api/auth/login').send({ email: 'bob@test.dev', password: 'password1' }).expect(200);
   space = (await alice.get('/api/spaces').expect(200)).body[0];
   listId = space.lists[0].id;
+  await alice.put(`/api/spaces/${space.id}/members/${pending.id}`).send({ role: 'editor' }).expect(204);
 });
 
 afterAll(async () => {
@@ -67,7 +68,7 @@ describe('Space와 List', () => {
     await alice.patch(`/api/lists/${list.id}`).send({ name: 'Sprint 1' }).expect(204);
     const found = (await alice.get('/api/spaces')).body.find((s: any) => s.id === body.id);
     expect(found.name).toBe('Renamed');
-    expect(found.statuses).toHaveLength(8);
+    expect(found.statuses).toHaveLength(4);
     expect(found.lists.map((l: any) => l.name)).toEqual(['List', 'Sprint 1']);
     await alice.post(`/api/lists/${list.id}/tasks`).send({ title: 'gone' }).expect(201);
     await alice.delete(`/api/spaces/${body.id}`).expect(204);
@@ -97,16 +98,31 @@ describe('Space 태스크 합치기', () => {
 });
 
 describe('상태 편집', () => {
+  it('상태는 Space마다 따로라서 한 Space를 고쳐도 다른 Space와 새 Space는 그대로다', async () => {
+    const make = async (name: string) => (await alice.post('/api/spaces').send({ name }).expect(201)).body;
+    const [one, two] = [await make('One'), await make('Two')];
+    const statuses = async (id: number) => (await alice.get('/api/spaces')).body.find((s: any) => s.id === id).statuses;
+    expect((await statuses(one.id)).map((s: any) => s.name)).toEqual(['할일', '진행중', '완료', '종료']);
+    const [todo] = await statuses(one.id);
+    await alice.patch(`/api/statuses/${todo.id}`).send({ name: '백로그' }).expect(204);
+    await alice.post(`/api/spaces/${one.id}/statuses`).send({ name: '검토', color: '#ff0000', type: 'active' }).expect(201);
+    expect((await statuses(one.id)).map((s: any) => s.name)).toEqual(['백로그', '진행중', '검토', '완료', '종료']);
+    expect((await statuses(two.id)).map((s: any) => s.name)).toEqual(['할일', '진행중', '완료', '종료']);
+    const three = await make('Three');
+    expect((await statuses(three.id)).map((s: any) => s.name)).toEqual(['할일', '진행중', '완료', '종료']);
+    for (const id of [one.id, two.id, three.id]) await alice.delete(`/api/spaces/${id}`).expect(204);
+  });
+
   it('만들고, 바꾸고, 순서를 옮기고, 태스크를 잃지 않고 지운다', async () => {
     const { body } = await alice.post('/api/spaces').send({ name: 'Flow' }).expect(201);
     const find = async () => (await alice.get('/api/spaces')).body.find((s: any) => s.id === body.id);
     const names = async () => (await find()).statuses.map((s: any) => s.name);
     const review = (await alice.post(`/api/spaces/${body.id}/statuses`).send({ name: '검토', color: '#ff0000', type: 'active' }).expect(201)).body;
-    expect(await names()).toEqual(['아이디어', '작업 보류', '할일', '작업대기', '진행중', '검토', '완료', '중단', '종료']);
+    expect(await names()).toEqual(['할일', '진행중', '검토', '완료', '종료']);
     await alice.patch(`/api/statuses/${review.id}`).send({ name: '리뷰', color: '#00ff00', position: 1 }).expect(204);
-    expect(await names()).toEqual(['아이디어', '리뷰', '작업 보류', '할일', '작업대기', '진행중', '완료', '중단', '종료']);
+    expect(await names()).toEqual(['할일', '리뷰', '진행중', '완료', '종료']);
     await alice.patch(`/api/statuses/${review.id}`).send({ position: 99 }).expect(204);
-    expect((await names())[5]).toBe('리뷰');
+    expect((await names())[2]).toBe('리뷰');
 
     const { statuses, lists } = await find();
     const [first, hold] = statuses;
@@ -143,7 +159,7 @@ describe('태스크', () => {
       assigneeIds: [b.id], tagIds: [tag.id], description: '설명',
     });
     const log = saved.activities.map((x: any) => [x.field, x.from, x.to, x.userId]);
-    expect(log).toContainEqual(['status', '아이디어', '진행중', b.id]);
+    expect(log).toContainEqual(['status', '할일', '진행중', b.id]);
     expect(log).toContainEqual(['priority', null, 'Urgent', b.id]);
     expect(log).toContainEqual(['assignees', 'Alice', null, a.id]);
   });
@@ -164,7 +180,7 @@ describe('태스크', () => {
   });
 
   it('상태를 옮기고 순서를 유지한다', async () => {
-    const hold = status('작업 보류');
+    const hold = status('종료');
     const [x, y, z] = [await newTask({ title: 'x', statusId: hold }), await newTask({ title: 'y', statusId: hold }), await newTask({ title: 'z' })];
     const order = async () =>
       (await alice.get(`/api/lists/${listId}/tasks`)).body.filter((t: any) => t.statusId === hold).map((t: any) => t.title);
@@ -563,5 +579,86 @@ describe('가입 승인과 관리', () => {
     await alice.delete(`/api/tags/${t2.id}`).expect(204);
     await alice.delete(`/api/tags/${t2.id}`).expect(404);
     expect((await read()).map((t: any) => t.name)).toEqual(['alpha']);
+  });
+});
+
+describe('Space별 접근 권한', () => {
+  const guest = () => request.agent(app.getHttpServer());
+  const spacesOf = async (who: ReturnType<typeof request.agent>) => (await who.get('/api/spaces').expect(200)).body;
+  let carol: ReturnType<typeof request.agent>;
+  let carolId: number;
+  let bobId: number;
+  let mine: any;
+
+  it('만든 사람이 그 Space의 관리자가 되고, 워크스페이스 관리자는 모든 Space의 관리자다', async () => {
+    bobId = (await bob.get('/api/auth/me')).body.id;
+    mine = (await bob.post('/api/spaces').send({ name: 'Bob Space' }).expect(201)).body;
+    const seen = (await spacesOf(bob)).find((s: any) => s.id === mine.id);
+    expect(seen).toMatchObject({ myRole: 'admin', members: [{ userId: bobId, role: 'admin' }] });
+    expect((await spacesOf(alice)).find((s: any) => s.id === mine.id)).toMatchObject({ myRole: 'admin' });
+    // bob은 alice의 기본 Space에서는 편집자다.
+    expect((await spacesOf(bob)).find((s: any) => s.id === space.id)).toMatchObject({ myRole: 'editor' });
+  });
+
+  it('멤버가 아니면 Space와 그 안의 태스크가 보이지 않는다(존재 여부도 알리지 않는다)', async () => {
+    carol = guest();
+    await carol.post('/api/auth/register').send({ email: 'dora@test.dev', password: 'password1', name: 'Dora' }).expect(201);
+    carolId = (await alice.get('/api/admin/users')).body.find((u: any) => u.email === 'dora@test.dev').id;
+    await alice.post(`/api/admin/users/${carolId}/approve`).expect(204);
+    await carol.post('/api/auth/login').send({ email: 'dora@test.dev', password: 'password1' }).expect(200);
+    const list = mine.lists?.[0] ?? (await spacesOf(bob)).find((s: any) => s.id === mine.id).lists[0];
+    const task = (await bob.post(`/api/lists/${list.id}/tasks`).send({ title: '비밀 작업' }).expect(201)).body;
+    expect(await spacesOf(carol)).toEqual([]);
+    await carol.get(`/api/lists/${list.id}/tasks`).expect(404);
+    await carol.get(`/api/spaces/${mine.id}/tasks`).expect(404);
+    await carol.get(`/api/tasks/${task.id}`).expect(404);
+    await carol.get(`/api/tasks/${task.code}`).expect(404);
+    expect((await carol.get('/api/tasks?q=비밀')).body).toEqual([]);
+    expect((await bob.get('/api/tasks?q=비밀')).body.map((t: any) => t.title)).toEqual(['비밀 작업']);
+    await carol.patch(`/api/tasks/${task.id}`).send({ title: 'x' }).expect(404);
+  });
+
+  it('보기 전용은 읽기만, 편집자는 태스크까지, 설정과 멤버는 관리자만 바꾼다', async () => {
+    const full = (await spacesOf(bob)).find((s: any) => s.id === mine.id);
+    const list = full.lists[0];
+    const task = (await bob.get(`/api/lists/${list.id}/tasks`)).body[0];
+    await bob.put(`/api/spaces/${mine.id}/members/${carolId}`).send({ role: 'viewer' }).expect(204);
+    // 보기 전용
+    expect((await carol.get(`/api/lists/${list.id}/tasks`).expect(200)).body).toHaveLength(1);
+    await carol.get(`/api/tasks/${task.id}`).expect(200);
+    await carol.post(`/api/lists/${list.id}/tasks`).send({ title: '못 만듦' }).expect(403);
+    await carol.patch(`/api/tasks/${task.id}`).send({ title: '못 고침' }).expect(403);
+    await carol.patch(`/api/tasks/${task.id}/move`).send({ statusId: full.statuses[1].id, afterId: null }).expect(403);
+    await carol.post(`/api/tasks/${task.id}/comments`).send({ body: '못 씀' }).expect(403);
+    await carol.post(`/api/tasks/${task.id}/checklist`).send({ title: '못 함' }).expect(403);
+    await carol.delete(`/api/tasks/${task.id}`).expect(403);
+    // 편집자
+    await bob.put(`/api/spaces/${mine.id}/members/${carolId}`).send({ role: 'editor' }).expect(204);
+    const made = (await carol.post(`/api/lists/${list.id}/tasks`).send({ title: '편집자가 만듦' }).expect(201)).body;
+    await carol.patch(`/api/tasks/${made.id}`).send({ title: '편집자가 고침' }).expect(200);
+    await carol.post(`/api/tasks/${made.id}/comments`).send({ body: '댓글' }).expect(201);
+    await carol.delete(`/api/tasks/${made.id}`).expect(204);
+    // 설정과 멤버는 관리자만
+    await carol.post(`/api/spaces/${mine.id}/statuses`).send({ name: '검토', color: '#ff0000', type: 'active' }).expect(403);
+    await carol.post(`/api/spaces/${mine.id}/lists`).send({ name: '새 리스트' }).expect(403);
+    await carol.post(`/api/spaces/${mine.id}/tags`).send({ name: 'tag', color: '#ff0000' }).expect(403);
+    await carol.patch(`/api/spaces/${mine.id}`).send({ name: '이름' }).expect(403);
+    await carol.delete(`/api/spaces/${mine.id}`).expect(403);
+    await carol.put(`/api/spaces/${mine.id}/members/${bobId}`).send({ role: 'viewer' }).expect(403);
+    await bob.post(`/api/spaces/${mine.id}/statuses`).send({ name: '검토', color: '#ff0000', type: 'active' }).expect(201);
+  });
+
+  it('마지막 관리자는 내릴 수도 뺄 수도 없고, 멤버를 빼면 바로 접근이 끊긴다', async () => {
+    await bob.put(`/api/spaces/${mine.id}/members/${bobId}`).send({ role: 'editor' }).expect(403);
+    await bob.delete(`/api/spaces/${mine.id}/members/${bobId}`).expect(403);
+    await bob.put(`/api/spaces/${mine.id}/members/${carolId}`).send({ role: 'admin' }).expect(204);
+    await bob.put(`/api/spaces/${mine.id}/members/${bobId}`).send({ role: 'editor' }).expect(204);
+    await alice.put(`/api/spaces/${mine.id}/members/${bobId}`).send({ role: 'admin' }).expect(204); // 워크스페이스 관리자는 관리할 수 있다
+    await bob.put(`/api/spaces/${mine.id}/members/99999`).send({ role: 'editor' }).expect(404);
+    await bob.put(`/api/spaces/${mine.id}/members/${carolId}`).send({ role: 'owner' }).expect(400);
+    await bob.delete(`/api/spaces/${mine.id}/members/${carolId}`).expect(204);
+    expect((await spacesOf(carol)).map((s: any) => s.id)).not.toContain(mine.id);
+    await carol.get(`/api/spaces/${mine.id}/tasks`).expect(404);
+    await alice.delete(`/api/spaces/${mine.id}`).expect(204);
   });
 });

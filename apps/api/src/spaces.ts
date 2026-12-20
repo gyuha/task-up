@@ -1,6 +1,6 @@
 import {
   BadRequestException, Body, Controller, Delete, Get, HttpCode, Injectable, NotFoundException, Param,
-  ParseIntPipe, Patch, Post, Query,
+  ParseIntPipe, Patch, Post, Put, Query,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Type } from 'class-transformer';
@@ -8,21 +8,19 @@ import { IsArray, IsHexColor, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Max
 import { unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { FindOptionsWhere, In, Repository } from 'typeorm';
+import { AccessService } from './access.js';
+import { CurrentUser } from './current-user.js';
 import { uploadDir } from './config.js';
 import {
-  Attachment, CustomField, FIELD_TYPES, FieldType, FieldValue, Space, Status, StatusType, Tag, Task, TaskList,
+  Attachment, CustomField, FIELD_TYPES, FieldType, FieldValue, Space, Status, StatusType, Tag, Task, TaskList, User, type SpaceRole,
 } from './entities.js';
 import { Live } from './live.js';
 import { trim } from './util.js';
 
 const DEFAULT_STATUSES: [string, string, StatusType][] = [
-  ['아이디어', '#838383', 'open'],
-  ['작업 보류', '#646464', 'active'],
-  ['할일', '#646464', 'active'],
-  ['작업대기', '#5a43d6', 'active'],
+  ['할일', '#838383', 'open'],
   ['진행중', '#5a43d6', 'active'],
   ['완료', '#b9332c', 'done'],
-  ['중단', '#2c52a8', 'done'],
   ['종료', '#30915b', 'closed'],
 ];
 
@@ -86,10 +84,13 @@ export class SpacesService {
     @InjectRepository(CustomField) private fields: Repository<CustomField>,
     @InjectRepository(FieldValue) private fieldValues: Repository<FieldValue>,
     private live: Live,
+    private access: AccessService,
   ) {}
 
-  async findAll() {
+  async findAll(user: User) {
+    const visible = await this.access.visible(user);
     const spaces = await this.spaces.find({
+      where: { id: In([...visible.keys()]) },
       relations: { statuses: true, lists: true, tags: true, fields: true },
       order: { id: 'ASC', statuses: { position: 'ASC' }, lists: { id: 'ASC' }, tags: { id: 'ASC' }, fields: { position: 'ASC' } },
     });
@@ -99,14 +100,18 @@ export class SpacesService {
       .where("s.type != 'closed' AND t.parentId IS NULL AND t.archived = 0").groupBy('t.listId')
       .getRawMany<{ listId: number; count: number }>();
     const countOf = new Map(counts.map((c) => [c.listId, Number(c.count)]));
-    return spaces.map((s) => ({
+    return Promise.all(spaces.map(async (s) => ({
       ...s,
+      myRole: visible.get(s.id)!,
+      members: await this.access.membersOf(s.id),
       lists: s.lists.map((l) => ({ ...l, taskCount: countOf.get(l.id) ?? 0 })),
-    }));
+    })));
   }
 
-  async create(dto: SpaceDto) {
+  /** 만든 사람은 그 Space의 관리자가 된다. */
+  async create(dto: SpaceDto, creatorId?: number) {
     const space = await this.spaces.save({ name: dto.name, color: dto.color ?? '#5a43d6' });
+    if (creatorId !== undefined) await this.access.addCreator(space.id, creatorId);
     await this.statuses.insert(
       DEFAULT_STATUSES.map(([name, color, type], position) => ({ spaceId: space.id, name, color, type, position })),
     );
@@ -115,8 +120,10 @@ export class SpacesService {
     return space;
   }
 
-  async ensureDefault() {
-    if ((await this.spaces.count()) === 0) await this.create({ name: 'My Space' });
+  changed() { this.live.changed(); }
+
+  async ensureDefault(creatorId?: number) {
+    if ((await this.spaces.count()) === 0) await this.create({ name: 'My Space' }, creatorId);
   }
 
   async rename(repo: 'spaces' | 'lists', id: number, dto: SpaceDto) {
@@ -281,60 +288,115 @@ export class SpacesService {
   }
 }
 
+class MemberDto {
+  @IsIn(['admin', 'editor', 'viewer']) role: SpaceRole;
+}
+
+/** 설정(Space·리스트·상태·필드·태그·멤버)은 Space 관리자만 바꾼다. */
 @Controller()
 export class SpacesController {
-  constructor(private service: SpacesService) {}
+  constructor(private service: SpacesService, private access: AccessService) {}
 
-  @Get('spaces') findAll() { return this.service.findAll(); }
-  @Post('spaces') create(@Body() dto: SpaceDto) { return this.service.create(dto); }
+  @Get('spaces') findAll(@CurrentUser() user: User) { return this.service.findAll(user); }
+  @Post('spaces') create(@Body() dto: SpaceDto, @CurrentUser() user: User) { return this.service.create(dto, user.id); }
 
   @Patch('spaces/:id') @HttpCode(204)
-  renameSpace(@Param('id', ParseIntPipe) id: number, @Body() dto: SpaceDto) {
+  async renameSpace(@Param('id', ParseIntPipe) id: number, @Body() dto: SpaceDto, @CurrentUser() user: User) {
+    await this.access.guard(user, 'space', id, 'admin');
     return this.service.rename('spaces', id, dto);
   }
 
   @Delete('spaces/:id') @HttpCode(204)
-  removeSpace(@Param('id', ParseIntPipe) id: number) { return this.service.removeSpace(id); }
+  async removeSpace(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: User) {
+    await this.access.guard(user, 'space', id, 'admin');
+    return this.service.removeSpace(id);
+  }
+
+  @Put('spaces/:id/members/:userId') @HttpCode(204)
+  async setMember(
+    @Param('id', ParseIntPipe) id: number, @Param('userId', ParseIntPipe) userId: number, @Body() dto: MemberDto, @CurrentUser() user: User,
+  ) {
+    await this.access.guard(user, 'space', id, 'admin');
+    await this.access.setMember(id, userId, dto.role);
+    this.service.changed();
+  }
+
+  @Delete('spaces/:id/members/:userId') @HttpCode(204)
+  async removeMember(@Param('id', ParseIntPipe) id: number, @Param('userId', ParseIntPipe) userId: number, @CurrentUser() user: User) {
+    await this.access.guard(user, 'space', id, 'admin');
+    await this.access.removeMember(id, userId);
+    this.service.changed();
+  }
 
   @Post('spaces/:id/lists')
-  createList(@Param('id', ParseIntPipe) id: number, @Body() dto: NameDto) {
+  async createList(@Param('id', ParseIntPipe) id: number, @Body() dto: NameDto, @CurrentUser() user: User) {
+    await this.access.guard(user, 'space', id, 'admin');
     return this.service.createList(id, dto.name);
   }
 
   @Post('spaces/:id/tags')
-  createTag(@Param('id', ParseIntPipe) id: number, @Body() dto: TagDto) { return this.service.createTag(id, dto); }
+  async createTag(@Param('id', ParseIntPipe) id: number, @Body() dto: TagDto, @CurrentUser() user: User) {
+    await this.access.guard(user, 'space', id, 'admin');
+    return this.service.createTag(id, dto);
+  }
 
   @Patch('tags/:id') @HttpCode(204)
-  updateTag(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateTagDto) { return this.service.updateTag(id, dto); }
+  async updateTag(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateTagDto, @CurrentUser() user: User) {
+    await this.access.guard(user, 'tag', id, 'admin');
+    return this.service.updateTag(id, dto);
+  }
 
   @Delete('tags/:id') @HttpCode(204)
-  removeTag(@Param('id', ParseIntPipe) id: number) { return this.service.removeTag(id); }
+  async removeTag(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: User) {
+    await this.access.guard(user, 'tag', id, 'admin');
+    return this.service.removeTag(id);
+  }
 
   @Post('spaces/:id/statuses')
-  createStatus(@Param('id', ParseIntPipe) id: number, @Body() dto: StatusDto) { return this.service.createStatus(id, dto); }
+  async createStatus(@Param('id', ParseIntPipe) id: number, @Body() dto: StatusDto, @CurrentUser() user: User) {
+    await this.access.guard(user, 'space', id, 'admin');
+    return this.service.createStatus(id, dto);
+  }
 
   @Patch('statuses/:id') @HttpCode(204)
-  updateStatus(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateStatusDto) { return this.service.updateStatus(id, dto); }
+  async updateStatus(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateStatusDto, @CurrentUser() user: User) {
+    await this.access.guard(user, 'status', id, 'admin');
+    return this.service.updateStatus(id, dto);
+  }
 
   @Delete('statuses/:id') @HttpCode(204)
-  removeStatus(@Param('id', ParseIntPipe) id: number, @Query('moveTo', ParseIntPipe) moveTo: number) {
+  async removeStatus(@Param('id', ParseIntPipe) id: number, @Query('moveTo', ParseIntPipe) moveTo: number, @CurrentUser() user: User) {
+    await this.access.guard(user, 'status', id, 'admin');
     return this.service.removeStatus(id, moveTo);
   }
 
   @Post('spaces/:id/fields')
-  createField(@Param('id', ParseIntPipe) id: number, @Body() dto: FieldDto) { return this.service.createField(id, dto); }
+  async createField(@Param('id', ParseIntPipe) id: number, @Body() dto: FieldDto, @CurrentUser() user: User) {
+    await this.access.guard(user, 'space', id, 'admin');
+    return this.service.createField(id, dto);
+  }
 
   @Patch('fields/:id') @HttpCode(204)
-  updateField(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateFieldDto) { return this.service.updateField(id, dto); }
+  async updateField(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateFieldDto, @CurrentUser() user: User) {
+    await this.access.guard(user, 'field', id, 'admin');
+    return this.service.updateField(id, dto);
+  }
 
   @Delete('fields/:id') @HttpCode(204)
-  removeField(@Param('id', ParseIntPipe) id: number) { return this.service.removeField(id); }
+  async removeField(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: User) {
+    await this.access.guard(user, 'field', id, 'admin');
+    return this.service.removeField(id);
+  }
 
   @Patch('lists/:id') @HttpCode(204)
-  renameList(@Param('id', ParseIntPipe) id: number, @Body() dto: NameDto) {
+  async renameList(@Param('id', ParseIntPipe) id: number, @Body() dto: NameDto, @CurrentUser() user: User) {
+    await this.access.guard(user, 'list', id, 'admin');
     return this.service.rename('lists', id, dto);
   }
 
   @Delete('lists/:id') @HttpCode(204)
-  removeList(@Param('id', ParseIntPipe) id: number) { return this.service.removeList(id); }
+  async removeList(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: User) {
+    await this.access.guard(user, 'list', id, 'admin');
+    return this.service.removeList(id);
+  }
 }

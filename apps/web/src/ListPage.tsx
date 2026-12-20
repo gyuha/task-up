@@ -125,7 +125,7 @@ function ListContent({ me, scope }: { me: User; scope: Scope }) {
   return (
     <ListCtx.Provider
       value={{
-        space, list, lists, me, users: users.data, tasks: visible, allTasks: shown, statuses, statusOf, update, move, view: settings, setView,
+        space, canEdit: space.myRole !== 'viewer', isAdmin: space.myRole === 'admin', list, lists, me, users: users.data, tasks: visible, allTasks: shown, statuses, statusOf, update, move, view: settings, setView,
         openTask: setTask,
         create: (body, listId) => {
           const target = listId ?? list?.id ?? lists[0]?.id;
@@ -138,6 +138,7 @@ function ListContent({ me, scope }: { me: User; scope: Scope }) {
         {list ? (
           <><span className="muted">{space.name}</span><span className="muted">/</span><ListChecks size={15} /><b>{list.name}</b></>
         ) : <b>{space.name}</b>}
+        {space.myRole === 'viewer' && <span className="role-badge">{t('role_viewer')}</span>}
         <span className="grow" /><Viewers />
       </div>
       <nav className="tabs" aria-label="Views">
@@ -193,12 +194,12 @@ function ListContent({ me, scope }: { me: User; scope: Scope }) {
         >
           <Avatar user={me} size={16} />
         </button>
-        <button className="tool" aria-label={t('editStatuses')} title={t('editStatuses')} onClick={() => setEditingStatuses(true)}><CircleDashed size={15} /></button>
-        <button className="tool" aria-label={t('editFields')} title={t('editFields')} onClick={() => setEditingFields(true)}><Settings2 size={15} /></button>
+        {space.myRole === 'admin' && <button className="tool" aria-label={t('editStatuses')} title={t('editStatuses')} onClick={() => setEditingStatuses(true)}><CircleDashed size={15} /></button>}
+        {space.myRole === 'admin' && <button className="tool" aria-label={t('editFields')} title={t('editFields')} onClick={() => setEditingFields(true)}><Settings2 size={15} /></button>}
         <span className="divider" />
-        <button className="btn primary new-task" onClick={() => setCreating(true)}><Plus size={15} /> {t('task')}</button>
+        {space.myRole !== 'viewer' && <button className="btn primary new-task" disabled={lists.length === 0} onClick={() => setCreating(true)}><Plus size={15} /> {t('task')}</button>}
       </div>
-      <div className="view"><View /></div>
+      <div className={`view${space.myRole === 'viewer' ? ' readonly' : ''}`}><View /></div>
       {editingFields && <FieldEditor spaceId={space.id} close={() => setEditingFields(false)} />}
       {editingStatuses && <StatusEditor spaceId={space.id} close={() => setEditingStatuses(false)} />}
       {creating && <CreateTaskDialog close={() => setCreating(false)} />}

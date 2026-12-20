@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { day, openList } from './helpers';
+import { day, join, openList } from './helpers';
 
 const group = (page: Page, name: string) => page.getByRole('region', { name, exact: true });
 const titles = (page: Page) => page.locator('.row .title');
@@ -76,6 +76,8 @@ test('조건을 AND와 OR로 조합해 거른다', async ({ page }) => {
 test('여러 태스크를 골라 한꺼번에 바꾸고 지운다', async ({ page }) => {
   const { me, created, saved, post } = await openList(page, 'list', [{ title: '하나' }, { title: '둘' }, { title: '셋' }]);
   const other = await post('auth/register', { email: `bulk${Date.now()}@e2e.dev`, password: 'password1', name: 'Other Person' });
+  // 가입하면 그 사용자로 로그인되므로, 원래 사용자로 다시 로그인한다.
+  await page.request.post('/api/auth/login', { data: { email: me.email, password: 'password1' } });
   await page.request.patch(`/api/tasks/${created[1].id}`, { data: { assigneeIds: [other.id] } });
   await page.reload();
   for (const name of ['하나', '둘']) await page.getByLabel(`Select ${name}`).check();
@@ -107,12 +109,12 @@ test('상태를 추가, 변경, 정렬하고 태스크를 옮기며 지운다', 
   await page.keyboard.press('Enter');
   await editor.getByRole('button', { name: 'Move 리뷰 up' }).click();
   const heads = page.locator('.column header .status-pill');
-  await expect(heads).toHaveText(['아이디어', '작업 보류', '할일', '작업대기', '리뷰', '진행중', '완료', '중단']);
+  await expect(heads).toHaveText(['할일', '리뷰', '진행중', '완료']);
   await expect(editor.getByRole('button', { name: 'Delete 종료' })).toBeDisabled();
   await editor.getByRole('button', { name: 'Delete 진행중' }).click();
   await page.getByLabel('Move tasks to').selectOption('리뷰');
   await page.getByRole('button', { name: 'Delete status' }).click();
-  await expect(heads).toHaveText(['아이디어', '작업 보류', '할일', '작업대기', '리뷰', '완료', '중단']);
+  await expect(heads).toHaveText(['할일', '리뷰', '완료']);
   await editor.getByRole('button', { name: 'Done' }).click();
   await expect(group(page, '리뷰').getByText('옮겨질 작업')).toBeVisible();
   expect(await saved('옮겨질 작업')).toBeTruthy();
@@ -134,4 +136,23 @@ test('Calendar를 주 단위로, Gantt를 월 단위로 본다', async ({ page }
   await expect(today).toBeInViewport();
   await page.getByRole('group', { name: 'Time scale' }).getByRole('button', { name: 'Week' }).click();
   expect((await today.boundingBox())!.width).toBe(30);
+});
+
+test('보기 전용 멤버는 만들기·설정 버튼이 없고, 관리자는 설정에서 멤버 역할을 바꾼다', async ({ page, browser }) => {
+  const { space, me } = await openList(page, 'list', [{ title: '읽기 작업' }]);
+  const other = await join(browser, page, 'Viewer Person');
+  const otherId = (await (await other.request.get('/api/auth/me')).json()).id;
+  expect((await page.request.put(`/api/spaces/${space.id}/members/${otherId}`, { data: { role: 'viewer' } })).status()).toBe(204);
+  await other.reload();
+  await expect(other.locator('[data-task="읽기 작업"]')).toBeVisible();
+  await expect(other.locator('.role-badge')).toHaveText('Viewer');
+  await expect(other.getByRole('button', { name: 'Task', exact: true })).toHaveCount(0);
+  await expect(other.getByRole('button', { name: 'Edit statuses' })).toHaveCount(0);
+  // 관리자는 설정의 Spaces에서 역할을 바꾼다.
+  await page.goto('/settings/spaces');
+  const card = page.getByRole('region', { name: space.name });
+  await expect(card.getByLabel(`Role of ${me.name}`)).toHaveValue('admin');
+  await card.getByLabel('Role of Viewer Person').selectOption('editor');
+  await expect.poll(async () => (await (await page.request.get('/api/spaces')).json()).find((s: any) => s.id === space.id).members.find((m: any) => m.userId === otherId).role).toBe('editor');
+  await other.context().close();
 });

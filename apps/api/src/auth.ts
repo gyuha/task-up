@@ -10,6 +10,7 @@ import type { CookieOptions, Request, Response } from 'express';
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { In, LessThan, Repository } from 'typeorm';
+import { CurrentUser } from './current-user.js';
 import { ApiKey, Session, Setting, User } from './entities.js';
 import { Live } from './live.js';
 import { SpacesService } from './spaces.js';
@@ -62,9 +63,7 @@ class CreateApiKeyDto {
 type AuthedRequest = Request & { user: User };
 
 export const Public = () => SetMetadata('public', true);
-export const CurrentUser = createParamDecorator(
-  (_: unknown, ctx: ExecutionContext) => ctx.switchToHttp().getRequest<AuthedRequest>().user,
-);
+export { CurrentUser };
 
 @Injectable()
 export class AuthService {
@@ -98,7 +97,7 @@ export class AuthService {
       role: count === 0 ? 'admin' : 'member',
       status: count === 0 || !approval ? 'active' : 'pending',
     });
-    await this.spaces.ensureDefault();
+    await this.spaces.ensureDefault(user.id);
     this.live.changed();
     return this.users.findOneByOrFail({ id: user.id });
   }
