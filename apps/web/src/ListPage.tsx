@@ -17,7 +17,7 @@ import { usePlace } from './live';
 import { Viewers } from './Presence';
 import { TaskModal } from './TaskModal';
 import { StatusEditor } from './StatusEditor';
-import { Avatar, Popover } from './ui';
+import { Avatar, Popover, SpaceBadge } from './ui';
 import { COLUMNS, fieldColumn, GROUPS, isActive, matches, NO_FILTERS, SORTS, useViewSettings, type GroupBy, type SortBy } from './viewSettings';
 import { BoardView } from './views/BoardView';
 import { CalendarView } from './views/CalendarView';
@@ -133,7 +133,7 @@ function ListContent({ me, scope }: { me: User; scope: Scope }) {
       }}
     >
       <div className="crumbs">
-        <span className="space-badge small" style={{ background: space.color }}>{space.name[0].toUpperCase()}</span>
+        <SpaceBadge space={space} small />
         {list ? (
           <><span className="muted">{space.name}</span><span className="muted">/</span><ListChecks size={15} /><b>{list.name}</b></>
         ) : <b>{space.name}</b>}

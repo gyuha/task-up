@@ -18,7 +18,7 @@ export type FieldOption = { id: number; name: string; color: string };
 export type FieldValue = string | number | boolean;
 export type CustomField = { id: number; name: string; type: FieldType; options: FieldOption[]; position: number };
 export type Space = {
-  id: number; name: string; color: string; statuses: Status[]; lists: TaskList[]; tags: Tag[]; fields: CustomField[];
+  id: number; name: string; color: string; icon: string; statuses: Status[]; lists: TaskList[]; tags: Tag[]; fields: CustomField[];
   /** 내 역할. 워크스페이스 관리자는 모든 Space의 관리자다. */
   myRole: SpaceRole;
   members: { userId: number; role: SpaceRole }[];

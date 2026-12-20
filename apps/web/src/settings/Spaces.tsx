@@ -1,7 +1,7 @@
 import { CircleDashed, ListPlus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useMe, useSend, useSpaces, useUsers, type Space, type SpaceRole, type Tag } from '../api';
-import { Avatar } from '../ui';
+import { Avatar, Popover, SPACE_ICONS, SpaceBadge } from '../ui';
 import { FieldEditor } from '../FieldEditor';
 import { trf, useI18n } from '../i18n';
 import { StatusEditor } from '../StatusEditor';
@@ -20,7 +20,7 @@ export function Spaces() {
       {spaces.length === 0 && <p className="muted">{t('noSpaces')}</p>}
       {spaces.map((space) => (
         <section key={space.id} className="settings-card" aria-label={space.name}>
-          <h3><span className="space-badge" style={{ background: space.color }}>{space.name[0].toUpperCase()}</span> {space.name}</h3>
+          <SpaceHeader space={space} />
           <div className="settings-row">
             <span className="grow">{t('statuses')} <span className="count">{space.statuses.length}</span></span>
             {space.myRole === 'admin' && <button className="btn" aria-label={trf('editStatusesOf', space.name)} onClick={() => setEditing({ kind: 'statuses', spaceId: space.id })}><CircleDashed size={14} /> {t('editStatuses')}</button>}
@@ -36,6 +36,36 @@ export function Spaces() {
       {editing?.kind === 'statuses' && <StatusEditor spaceId={editing.spaceId} close={() => setEditing(null)} />}
       {editing?.kind === 'fields' && <FieldEditor spaceId={editing.spaceId} close={() => setEditing(null)} />}
     </>
+  );
+}
+
+/** Space의 이름, 배경색, 아이콘. 관리자만 바꾼다. */
+function SpaceHeader({ space }: { space: Space }) {
+  const send = useSend();
+  const { t } = useI18n();
+  if (space.myRole !== 'admin') return <h3><SpaceBadge space={space} /> {space.name}</h3>;
+  const patch = (body: object) => send.mutate(['PATCH', `spaces/${space.id}`, body]);
+  return (
+    <div className="settings-row space-head">
+      <Popover label={trf('iconOfSpace', space.name)} className="plain" width={196} button={<SpaceBadge space={space} />}>
+        {(close) => (
+          <div className="icon-grid" role="group" aria-label={t('spaceIcon')}>
+            <button type="button" className={`tool${space.icon ? '' : ' on'}`} aria-label={t('noIcon')} title={t('noIcon')} onClick={() => { patch({ icon: '' }); close(); }}>{space.name[0].toUpperCase()}</button>
+            {Object.entries(SPACE_ICONS).map(([key, Icon]) => (
+              <button type="button" key={key} className={`tool${space.icon === key ? ' on' : ''}`} aria-label={key} title={key} aria-pressed={space.icon === key} onClick={() => { patch({ icon: key }); close(); }}>
+                <Icon size={16} />
+              </button>
+            ))}
+          </div>
+        )}
+      </Popover>
+      <input type="color" aria-label={trf('colorOfSpace', space.name)} defaultValue={space.color} onBlur={(e) => { if (e.target.value !== space.color) patch({ color: e.target.value }); }} />
+      <input
+        className="input grow space-name" aria-label={trf('nameOfSpace', space.name)} maxLength={100} defaultValue={space.name}
+        onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== space.name) patch({ name: v }); else e.target.value = space.name; }}
+        onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur(); }}
+      />
+    </div>
   );
 }
 

@@ -64,6 +64,10 @@ describe('Space와 List', () => {
   it('생성, 이름 변경, 삭제가 된다', async () => {
     const { body } = await alice.post('/api/spaces').send({ name: 'Temp' }).expect(201);
     await alice.patch(`/api/spaces/${body.id}`).send({ name: 'Renamed' }).expect(204);
+    await alice.patch(`/api/spaces/${body.id}`).send({ icon: 'rocket', color: '#112233' }).expect(204);
+    await alice.patch(`/api/spaces/${body.id}`).send({ icon: 'not-an-icon' }).expect(400);
+    const styled = (await alice.get('/api/spaces')).body.find((s: any) => s.id === body.id);
+    expect(styled).toMatchObject({ name: 'Renamed', icon: 'rocket', color: '#112233' });
     const list = (await alice.post(`/api/spaces/${body.id}/lists`).send({ name: 'Sprint' }).expect(201)).body;
     await alice.patch(`/api/lists/${list.id}`).send({ name: 'Sprint 1' }).expect(204);
     const found = (await alice.get('/api/spaces')).body.find((s: any) => s.id === body.id);

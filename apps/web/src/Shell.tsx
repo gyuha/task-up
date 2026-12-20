@@ -7,7 +7,7 @@ import { useI18n } from './i18n';
 import { useConnection, useLive } from './live';
 import { SettingsNav } from './settings/SettingsPage';
 import { StatusEditor } from './StatusEditor';
-import { Avatar, NameDialog, Popover } from './ui';
+import { Avatar, NameDialog, Popover, SpaceBadge } from './ui';
 
 type Naming = { title: string; initial?: string; submit: (name: string) => void };
 
@@ -70,7 +70,7 @@ export function Shell({ me }: { me: Account }) {
             <div key={space.id}>
               <div className={`side-row${spaceId === String(space.id) ? ' on' : ''}`}>
                 <NavLink to={`/s/${space.id}/${view}`} className="side-space" aria-label={space.name}>
-                  <span className="space-badge" style={{ background: space.color }}>{space.name[0].toUpperCase()}</span>
+                  <SpaceBadge space={space} />
                   <span className="ellipsis grow">{space.name}</span>
                 </NavLink>
                 {space.myRole === 'admin' && (

@@ -32,6 +32,14 @@ class SpaceDto extends NameDto {
   @IsOptional() @IsHexColor() color?: string;
 }
 
+const SPACE_ICONS = ['briefcase', 'rocket', 'star', 'heart', 'house', 'folder', 'book', 'code', 'flask-conical', 'lightbulb', 'shopping-cart', 'palette', 'camera', 'music', 'globe', 'zap'];
+
+class UpdateSpaceDto {
+  @IsOptional() @trim @IsString() @IsNotEmpty() @MaxLength(100) name?: string;
+  @IsOptional() @IsHexColor() color?: string;
+  @IsOptional() @IsIn(['', ...SPACE_ICONS]) icon?: string;
+}
+
 class TagDto extends NameDto {
   @IsHexColor() color: string;
 }
@@ -126,7 +134,7 @@ export class SpacesService {
     if ((await this.spaces.count()) === 0) await this.create({ name: 'My Space' }, creatorId);
   }
 
-  async rename(repo: 'spaces' | 'lists', id: number, dto: SpaceDto) {
+  async rename(repo: 'spaces' | 'lists', id: number, dto: UpdateSpaceDto) {
     const target = this[repo] as Repository<Space | TaskList>;
     const { affected } = await target.update({ id }, dto);
     if (!affected) throw new NotFoundException();
@@ -301,7 +309,7 @@ export class SpacesController {
   @Post('spaces') create(@Body() dto: SpaceDto, @CurrentUser() user: User) { return this.service.create(dto, user.id); }
 
   @Patch('spaces/:id') @HttpCode(204)
-  async renameSpace(@Param('id', ParseIntPipe) id: number, @Body() dto: SpaceDto, @CurrentUser() user: User) {
+  async renameSpace(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateSpaceDto, @CurrentUser() user: User) {
     await this.access.guard(user, 'space', id, 'admin');
     return this.service.rename('spaces', id, dto);
   }

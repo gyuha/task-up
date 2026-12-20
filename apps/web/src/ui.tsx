@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { Status, Tag, User } from './api';
+import { Book, Briefcase, Camera, Code, FlaskConical, Folder, Globe, Heart, House, Lightbulb, Music, Palette, Rocket, ShoppingCart, Star, Zap, type LucideIcon } from 'lucide-react';
+import type { Space, Status, Tag, User } from './api';
 import { useI18n } from './i18n';
 
 export function Popover({ button, children, label, className = 'plain', width }: {
@@ -100,6 +101,31 @@ const initials = (name: string) => {
   const parts = name.trim().split(/\s+/);
   return (parts.length > 1 ? parts[0][0] + parts[1][0] : parts[0].slice(0, 2)).toUpperCase();
 };
+
+/** Space 아이콘으로 고를 수 있는 lucide 아이콘. 서버의 허용 목록(spaces.ts SPACE_ICONS)과 같아야 한다. */
+export const SPACE_ICONS: Record<string, LucideIcon> = {
+  briefcase: Briefcase, rocket: Rocket, star: Star, heart: Heart, house: House, folder: Folder, book: Book, code: Code,
+  'flask-conical': FlaskConical, lightbulb: Lightbulb, 'shopping-cart': ShoppingCart, palette: Palette, camera: Camera, music: Music, globe: Globe, zap: Zap,
+};
+
+/** 배경색이 밝으면 어두운 글자, 어두우면 흰 글자를 쓴다(WCAG 상대 휘도 기준). */
+function contrastOn(hex: string) {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 ? '#202020' : '#fff';
+}
+
+/** 배경색 위에 아이콘을 얹는다. 아이콘을 고르지 않았으면 이름의 첫 글자를 보여 준다. */
+export function SpaceBadge({ space, small }: { space: Pick<Space, 'name' | 'color' | 'icon'>; small?: boolean }) {
+  const Icon = SPACE_ICONS[space.icon];
+  return (
+    <span className={`space-badge${small ? ' small' : ''}`} style={{ background: space.color, color: contrastOn(space.color), boxShadow: 'inset 0 0 0 1px rgb(0 0 0 / 0.12)' }}>
+      {Icon ? <Icon size={small ? 9 : 12} strokeWidth={2.4} aria-hidden /> : space.name[0].toUpperCase()}
+    </span>
+  );
+}
 
 export function Avatar({ user, size = 20 }: { user: User; size?: number }) {
   return (

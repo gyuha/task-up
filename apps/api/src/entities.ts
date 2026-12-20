@@ -78,6 +78,8 @@ export class Space {
   @PrimaryGeneratedColumn() id: number;
   @Column() name: string;
   @Column() color: string;
+  /** lucide 아이콘 이름. 빈 문자열이면 이름의 첫 글자를 보여 준다. */
+  @Column({ default: '' }) icon: string;
   @OneToMany(() => SpaceMember, (m) => m.space) members: Relation<SpaceMember[]>;
   @OneToMany(() => Status, (s) => s.space) statuses: Relation<Status[]>;
   @OneToMany(() => TaskList, (l) => l.space) lists: Relation<TaskList[]>;

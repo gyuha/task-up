@@ -19,7 +19,7 @@ import { onQuoteComment } from './quoteComment';
 import { parseDescription } from './editor/richText';
 import { CommentBody, CommentEditor } from './editor/CommentEditor';
 import { RichEditor } from './editor/RichEditor';
-import { Avatar, StatusIcon, StatusPill, useEscape } from './ui';
+import { Avatar, SpaceBadge, StatusIcon, StatusPill, useEscape } from './ui';
 
 /** hold: 아직 답하지 않은 충돌 창이 있어 화면을 옮기면 안 된다. */
 export function TaskModal({ id, close, hold }: { id: number; close: () => void; hold: boolean }) {
@@ -47,7 +47,7 @@ export function TaskModal({ id, close, hold }: { id: number; close: () => void; 
         <header className="modal-head">
           <button className="tool" aria-label="Previous task" disabled={index <= 0} onClick={() => openTask(tasks[index - 1].id)}><ChevronUp size={17} /></button>
           <button className="tool" aria-label="Next task" disabled={index < 0 || index === tasks.length - 1} onClick={() => openTask(tasks[index + 1].id)}><ChevronDown size={17} /></button>
-          <span className="space-badge small" style={{ background: space.color }}>{space.name[0].toUpperCase()}</span>
+          <SpaceBadge space={space} small />
           <span className="muted">{space.name} /</span><ListChecks size={15} /><b>{(home ?? list)?.name}</b>
           <span className="grow" />
           <Viewers taskId={id} />
