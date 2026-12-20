@@ -327,7 +327,7 @@ i.today { display: inline-grid; place-items: center; min-width: 20px; height: 20
 .detail-type .chip { height: 28px; padding: 0 9px; font-size: 13px; }
 .detail-title { display: block; width: 100%; height: 43px; padding: 4px 6px; font-size: 26px; font-weight: 600; line-height: 35px; border: 0; border-radius: 6px; }
 .detail-title:hover { background: #fafafa; }
-.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 4px 10px; margin: 11px 0 20px; padding: 0 6px 24px; border-bottom: 1px solid var(--border); }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 4px 10px; margin: 11px 0 20px; padding: 0 6px 24px; border-bottom: 1px solid var(--border); }
 .field { display: flex; align-items: center; min-width: 0; height: 32px; }
 .field-label { display: flex; flex: none; align-items: center; gap: 6px; width: 136px; color: var(--text-2); }
 .field-value { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; height: 32px; padding: 0 8px; overflow: hidden; border-radius: 6px; }
@@ -457,7 +457,7 @@ textarea.description { min-height: 180px; resize: vertical; border-color: var(--
 .file > .muted { padding: 0 8px; font-size: 12px; }
 .file img, .file-icon { display: grid; place-items: center; width: 100%; height: 92px; object-fit: cover; color: var(--text-3); background: #f7f7f7; }
 
-.feed { display: flex; flex: none; flex-direction: column; width: 420px; background: #fff; border-left: 1px solid var(--border); }
+.feed { display: flex; flex: none; flex-direction: column; width: 315px; background: #fff; border-left: 1px solid var(--border); }
 .feed > header { display: flex; flex: none; align-items: center; gap: 8px; height: 49px; padding: 0 16px; border-bottom: 1px solid var(--border); }
 .feed > header .muted { font-size: 12px; }
 .feed-scroll { display: flex; flex: 1; flex-direction: column-reverse; min-height: 0; overflow: auto; }

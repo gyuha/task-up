@@ -65,7 +65,7 @@ test('상세 모달', async ({ page }) => {
   await open(page, 'list');
   await page.getByText('첫 작업').click();
   await near(page.locator('.task-modal'), { x: 24, y: 24, width: 1392, height: 852 }, '모달');
-  await near(page.locator('.feed'), { x: 996, y: 69, width: 420, height: 807 }, '댓글 패널');
+  await near(page.locator('.feed'), { x: 1101, y: 69, width: 315, height: 807 }, '댓글 패널');
   await near(page.locator('.detail-title'), { x: 82, y: 139, height: 43 }, '제목');
   // 원본의 AI 안내 상자(높이 40 + 간격 16)는 범위에서 제외했으므로 그만큼 위로 온다.
   await near(page.locator('.field'), { x: 88, y: 249 - 56, height: 32 }, '상태 줄');
