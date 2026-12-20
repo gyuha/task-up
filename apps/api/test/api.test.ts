@@ -511,6 +511,21 @@ describe('가입 승인과 관리', () => {
     await alice.delete(`/api/admin/users/${list.find((u: any) => u.email === 'bob@test.dev').id}`).expect(400);
   });
 
+  it('비활성화된 사용자만 소프트 삭제: 목록·로그인에서 빠진다', async () => {
+    const erin = guest();
+    await signup('erin@test.dev').expect(201);
+    const find = async (email: string) => (await alice.get('/api/admin/users')).body.find((u: any) => u.email === email);
+    const id = (await find('erin@test.dev')).id;
+    await alice.post(`/api/admin/users/${id}/approve`).expect(204);
+    await alice.delete(`/api/admin/users/${id}/account`).expect(400); // 활성 사용자는 삭제 불가
+    await alice.patch(`/api/admin/users/${id}`).send({ status: 'disabled' }).expect(204);
+    await erin.delete(`/api/admin/users/${id}/account`).expect(401);
+    await alice.delete(`/api/admin/users/${id}/account`).expect(204);
+    expect(await find('erin@test.dev')).toBeUndefined();
+    expect((await alice.get('/api/users')).body.map((u: any) => u.email)).not.toContain('erin@test.dev');
+    await guest().post('/api/auth/login').send({ email: 'erin@test.dev', password: 'password1' }).expect(401);
+  });
+
   it('역할 변경, 비활성화(세션 종료), 다시 활성화, 자기 자신 보호', async () => {
     const carol = guest();
     await signup('carol@test.dev').expect(201);

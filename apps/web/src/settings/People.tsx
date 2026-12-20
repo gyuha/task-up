@@ -1,4 +1,4 @@
-import { Check, Search, X } from 'lucide-react';
+import { Check, Search, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import { useAdminUsers, useSend, type Account } from '../api';
 import { matchesText } from '../hangul';
@@ -21,6 +21,9 @@ export function People({ me }: { me: Account }) {
   const patch = (u: Account, body: object) => send.mutate(['PATCH', `admin/users/${u.id}`, body]);
   const reject = (u: Account) => {
     if (confirm(trf('confirmReject', u.name))) send.mutate(['DELETE', `admin/users/${u.id}`]);
+  };
+  const removeUser = (u: Account) => {
+    if (confirm(trf('confirmDeleteUser', u.name))) send.mutate(['DELETE', `admin/users/${u.id}/account`]);
   };
   const identity = (u: Account) => (
     <td><span className="person"><Avatar user={u} size={24} /><span className="ellipsis">{u.name}</span></span></td>
@@ -74,6 +77,9 @@ export function People({ me }: { me: Account }) {
                       <button className="btn" aria-label={trf(u.status === 'active' ? 'disableName' : 'enableName', u.name)} onClick={() => patch(u, { status: u.status === 'active' ? 'disabled' : 'active' })}>
                         {t(u.status === 'active' ? 'disable' : 'enable')}
                       </button>
+                    )}
+                    {!self && u.status === 'disabled' && (
+                      <button className="btn icon" aria-label={trf('deleteUserName', u.name)} title={trf('deleteUserName', u.name)} onClick={() => removeUser(u)}><Trash2 size={14} /></button>
                     )}
                   </td>
                 </tr>

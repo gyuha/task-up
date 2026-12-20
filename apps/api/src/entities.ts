@@ -4,7 +4,7 @@ import {
 } from 'typeorm';
 
 export type UserRole = 'admin' | 'member';
-export type UserStatus = 'pending' | 'active' | 'disabled';
+export type UserStatus = 'pending' | 'active' | 'disabled' | 'deleted';
 export type SpaceRole = 'admin' | 'editor' | 'viewer';
 export type StatusType = 'open' | 'active' | 'done' | 'closed';
 export const FIELD_TYPES = ['text', 'number', 'dropdown', 'checkbox', 'date', 'url'] as const;

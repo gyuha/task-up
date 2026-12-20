@@ -844,3 +844,4 @@ tr:hover .db-handle { opacity: 1; }
 .view.readonly .cell, .view.readonly .card .chip, .view.readonly .bar-handle { pointer-events: none; }
 .member-row { display: flex; align-items: center; gap: 8px; }
 .member-row .person { flex: 1; min-width: 0; }
+.member-row select.input { flex: none; width: 110px; padding: 4px 6px; }

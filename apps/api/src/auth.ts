@@ -105,7 +105,7 @@ export class AuthService {
   async login(dto: LoginDto) {
     const found = await this.users
       .createQueryBuilder('u').addSelect('u.passwordHash').where('u.email = :email', { email: dto.email }).getOne();
-    if (!found || !(await verifyPassword(dto.password, found.passwordHash))) {
+    if (!found || found.status === 'deleted' || !(await verifyPassword(dto.password, found.passwordHash))) {
       throw new UnauthorizedException('Incorrect email or password');
     }
     if (found.status === 'pending') throw new ForbiddenException('Your sign-up is waiting for admin approval');

@@ -1,6 +1,6 @@
 import { CircleDashed, ListPlus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { useSend, useSpaces, useUsers, type Space, type SpaceRole, type Tag } from '../api';
+import { useMe, useSend, useSpaces, useUsers, type Space, type SpaceRole, type Tag } from '../api';
 import { Avatar } from '../ui';
 import { FieldEditor } from '../FieldEditor';
 import { trf, useI18n } from '../i18n';
@@ -69,6 +69,7 @@ function Members({ space }: { space: Space }) {
   const send = useSend();
   const { t } = useI18n();
   const users = useUsers().data ?? [];
+  const meId = useMe().data?.id;
   const admin = space.myRole === 'admin';
   const [adding, setAdding] = useState('');
   const [role, setRole] = useState<SpaceRole>('editor');
@@ -80,15 +81,18 @@ function Members({ space }: { space: Space }) {
       {space.members.map((m) => {
         const user = users.find((u) => u.id === m.userId);
         if (!user) return null;
+        // 본인이 관리자면 역할 변경·제거를 막아 관리자가 없어지는 일을 방지한다.
+        const locked = m.userId === meId && m.role === 'admin';
+        const lockTitle = locked ? t('ownAdminLocked') : undefined;
         return (
           <div key={m.userId} className="settings-row member-row">
             <span className="person"><Avatar user={user} size={24} /> <span className="ellipsis">{user.name}</span></span>
             {admin ? (
               <>
-                <select className="input" aria-label={trf('roleOf', user.name)} value={m.role} onChange={(e) => put(m.userId, e.target.value as SpaceRole)}>
+                <select className="input" aria-label={trf('roleOf', user.name)} disabled={locked} title={lockTitle} value={m.role} onChange={(e) => put(m.userId, e.target.value as SpaceRole)}>
                   {ROLES.map((r) => <option key={r} value={r}>{t(`role_${r}`)}</option>)}
                 </select>
-                <button className="btn icon" aria-label={trf('removeMember', user.name)} onClick={() => send.mutate(['DELETE', `spaces/${space.id}/members/${m.userId}`])}><Trash2 size={14} /></button>
+                <button className="btn icon" aria-label={trf('removeMember', user.name)} disabled={locked} title={lockTitle} onClick={() => send.mutate(['DELETE', `spaces/${space.id}/members/${m.userId}`])}><Trash2 size={14} /></button>
               </>
             ) : <span className="muted">{t(`role_${m.role}`)}</span>}
           </div>

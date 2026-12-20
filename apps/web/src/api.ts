@@ -5,7 +5,7 @@ import { showToast } from './toast';
 export type User = { id: number; email: string; name: string; color: string };
 /** 내 계정과 관리자 화면에서 받는 사용자 정보 */
 export type Account = User & {
-  role: 'admin' | 'member'; status: 'pending' | 'active' | 'disabled'; createdAt: string; lastActiveAt: string | null;
+  role: 'admin' | 'member'; status: 'pending' | 'active' | 'disabled' | 'deleted'; createdAt: string; lastActiveAt: string | null;
 };
 export type Workspace = { name: string; requireApproval: boolean; allowSignup: boolean };
 export type SpaceRole = 'admin' | 'editor' | 'viewer';

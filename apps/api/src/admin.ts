@@ -4,9 +4,9 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsBoolean, IsIn, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
-import { Repository } from 'typeorm';
+import { Not, Repository } from 'typeorm';
 import { AuthService, CurrentUser } from './auth.js';
-import { Setting, User, type UserRole } from './entities.js';
+import { Setting, SpaceMember, User, type UserRole } from './entities.js';
 import { Live } from './live.js';
 import { trim } from './util.js';
 
@@ -28,6 +28,7 @@ export class AdminService implements OnApplicationBootstrap {
   constructor(
     @InjectRepository(User) private users: Repository<User>,
     @InjectRepository(Setting) private settings: Repository<Setting>,
+    @InjectRepository(SpaceMember) private members: Repository<SpaceMember>,
     private auth: AuthService,
     private live: Live,
   ) {}
@@ -54,7 +55,7 @@ export class AdminService implements OnApplicationBootstrap {
   }
 
   list() {
-    return this.users.find({ order: { id: 'ASC' } });
+    return this.users.find({ where: { status: Not('deleted') }, order: { id: 'ASC' } });
   }
 
   private async target(id: number) {
@@ -89,6 +90,16 @@ export class AdminService implements OnApplicationBootstrap {
     await this.users.delete(id);
     this.live.changed();
   }
+
+  /** 비활성화된 사용자만 소프트 삭제한다. 행은 남겨 작업·댓글 기록을 보존하고, 목록과 Space 멤버에서만 뺀다. */
+  async remove(id: number) {
+    const user = await this.target(id);
+    if (user.status !== 'disabled') throw new BadRequestException('Only disabled users can be deleted');
+    await this.users.update(id, { status: 'deleted' });
+    await this.members.delete({ userId: id });
+    await this.auth.endSessions(id);
+    this.live.changed();
+  }
 }
 
 const adminOnly = (user: User) => {
@@ -116,4 +127,7 @@ export class AdminController {
 
   @Delete('admin/users/:id') @HttpCode(204)
   reject(@CurrentUser() user: User, @Param('id', ParseIntPipe) id: number) { adminOnly(user); return this.service.reject(id); }
+
+  @Delete('admin/users/:id/account') @HttpCode(204)
+  remove(@CurrentUser() user: User, @Param('id', ParseIntPipe) id: number) { adminOnly(user); return this.service.remove(id); }
 }
