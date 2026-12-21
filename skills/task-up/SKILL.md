@@ -37,13 +37,20 @@ node scripts/taskup.mjs spaces
 node scripts/taskup.mjs tasks <listId>
 
 # Create a task in a list
-node scripts/taskup.mjs create-task <listId> --title "Ship v1" --desc "Details..."
+node scripts/taskup.mjs create-task <listId> --title "Ship v1" --desc "Markdown details..."
 
-# Task detail (id or 5-6 char code), including comments, activity, and the Space's statuses
+# Task detail (id or 5-6 char code), including comments, activity, and the Space's statuses.
+# Comments and the description are stored as rich-text JSON; the output adds readable
+# Markdown versions as `descriptionText` and each comment's `bodyText`.
 node scripts/taskup.mjs task <id|code>
 
-# Add a comment
-node scripts/taskup.mjs comment <id|code> --body "Done."
+# Add a comment. Write Markdown and it is saved as rich text (headings, lists, bold, ...).
+# --plain saves the text exactly as written.
+node scripts/taskup.mjs comment <id|code> --body "## Done\n- **Fixed** the copy button"
+
+# Markdown supported (also for --desc and --comment):
+#   # / ## / ### headings   - bullet / 1. numbered / - [ ] checklist (indent to nest)
+#   > quote   ``` code ```   ---   **bold** *italic* ~~strike~~ `code` [text](url) bare URLs
 
 # Change status by name (--create adds a missing status; Space admin only)
 node scripts/taskup.mjs set-status <id|code> "진행중"

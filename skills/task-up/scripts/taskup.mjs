@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { docToText, mdToDoc } from './richtext.mjs';
 
 const CONFIG_DIR = path.join(os.homedir(), '.config', 'task-up');
 const CONFIG_FILE = path.join(CONFIG_DIR, 'config.json');
@@ -63,6 +64,8 @@ const STATUS_COLORS = { '질문대기': '#e8a33d', '테스트': '#2f9e8f' };
 
 const args = process.argv.slice(2);
 const cmd = args[0];
+/** 댓글·설명은 마크다운으로 쓰면 앱의 서식(제목·목록·굵게 등)으로 저장한다. --plain이면 쓴 그대로 저장한다. */
+const rich = (markdown) => (args.includes('--plain') ? markdown : mdToDoc(markdown));
 
 if (!cmd || cmd === '--help' || cmd === '-h') {
   console.log(`Usage:
@@ -72,8 +75,8 @@ if (!cmd || cmd === '--help' || cmd === '-h') {
   taskup tasks <listId>
   taskup create-task <listId> --title "<title>" [--desc "<description>"]
   taskup task <id|code>                      task detail with comments and activity
-  taskup comment <id|code> --body "<text>"
-  taskup set-status <id|code> "<status name>" [--create] [--comment "<text>"]
+  taskup comment <id|code> --body "<markdown>" [--plain]   (markdown → rich text; --plain keeps raw text)
+  taskup set-status <id|code> "<status name>" [--create] [--comment "<markdown>"]
                                              (moving to "테스트" requires --comment: what was done)
   taskup docs get
   taskup docs set <file.json>`);
@@ -102,17 +105,19 @@ if (cmd === 'configure') {
   const title = flag(args, '--title');
   const description = flag(args, '--desc');
   if (!listId || !title) { console.error('Usage: taskup create-task <listId> --title "<title>"'); process.exit(1); }
-  console.log(JSON.stringify(await req('POST', `lists/${listId}/tasks`, { title, ...(description ? { description } : {}) }), null, 2));
+  console.log(JSON.stringify(await req('POST', `lists/${listId}/tasks`, { title, ...(description ? { description: rich(description) } : {}) }), null, 2));
 } else if (cmd === 'task') {
   if (!args[1]) { console.error('Usage: taskup task <id|code>'); process.exit(1); }
   const task = await getTask(args[1]);
   const space = await spaceOf(task);
-  console.log(JSON.stringify({ ...task, space: { id: space.id, name: space.name, statuses: space.statuses } }, null, 2));
+  // 댓글·설명은 앱에서 서식 문서(JSON)로 저장돼 있다. 읽기 쉽게 마크다운 글(bodyText, descriptionText)을 함께 준다.
+  const withText = { ...task, descriptionText: docToText(task.description), comments: (task.comments ?? []).map((c) => ({ ...c, bodyText: docToText(c.body) })) };
+  console.log(JSON.stringify({ ...withText, space: { id: space.id, name: space.name, statuses: space.statuses } }, null, 2));
 } else if (cmd === 'comment') {
   const body = flag(args, '--body');
   if (!args[1] || !body) { console.error('Usage: taskup comment <id|code> --body "<text>"'); process.exit(1); }
   const task = await getTask(args[1]);
-  console.log(JSON.stringify(await req('POST', `tasks/${task.id}/comments`, { body }), null, 2));
+  console.log(JSON.stringify(await req('POST', `tasks/${task.id}/comments`, { body: rich(body) }), null, 2));
 } else if (cmd === 'set-status') {
   const name = args[2];
   const comment = flag(args, '--comment');
@@ -134,7 +139,7 @@ if (cmd === 'configure') {
     process.exit(1);
   }
   // 댓글을 먼저 단다. 댓글이 실패하면 상태는 바뀌지 않는다.
-  if (comment) await req('POST', `tasks/${task.id}/comments`, { body: comment });
+  if (comment) await req('POST', `tasks/${task.id}/comments`, { body: rich(comment) });
   await req('PATCH', `tasks/${task.id}`, { statusId: status.id });
   console.log(`Task ${task.id} → ${status.name}${comment ? ' (comment added)' : ''}`);
 } else if (cmd === 'docs' && args[1] === 'get') {

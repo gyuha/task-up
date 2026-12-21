@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { expect, test, type Page } from '@playwright/test';
 import { day, join, openList } from './helpers';
 
@@ -205,4 +206,26 @@ test('댓글 칸의 너비를 끌어 바꾸고, 다른 태스크를 열어도 �
   expect(Math.round((await feed.boundingBox())!.width)).toBe(240);
   await page.reload();
   expect(Math.round((await feed.boundingBox())!.width)).toBe(240);
+});
+
+test('스킬 CLI가 마크다운 댓글을 서식 있는 댓글로 남기고, 읽을 때는 글로 되돌려 준다', async ({ page }) => {
+  const { created } = await openList(page, 'list', [{ title: '서식 댓글 작업' }]);
+  const { key } = await (await page.request.post('/api/auth/api-keys', { data: { name: 'e2e-cli' } })).json();
+  const cli = (...args: string[]) => execFileSync('node', ['skills/task-up/scripts/taskup.mjs', ...args], {
+    env: { ...process.env, TASKUP_URL: new URL(page.url()).origin, TASKUP_API_KEY: key }, encoding: 'utf8',
+  });
+  cli('comment', created[0].code, '--body', '[결과]\n\n## 달라진 점\n- **링크 복사** 버튼이 생겼습니다.\n- 누르면 `주소`가 복사됩니다.');
+  await page.reload();
+  await page.getByText('서식 댓글 작업').click();
+  const feed = page.getByRole('complementary', { name: 'Comments' });
+  await expect(feed.getByRole('heading', { name: '달라진 점' })).toBeVisible();
+  await expect(feed.locator('strong', { hasText: '링크 복사' })).toBeVisible();
+  await expect(feed.getByRole('listitem')).toHaveCount(2);
+  await expect(feed.locator('code', { hasText: '주소' })).toBeVisible();
+  // 읽을 때는 서식 문서(JSON) 대신 마크다운 글(bodyText)도 받는다.
+  const detail = JSON.parse(cli('task', created[0].code));
+  expect(detail.comments[0].bodyText).toBe('[결과]\n\n## 달라진 점\n\n- **링크 복사** 버튼이 생겼습니다.\n- 누르면 `주소`가 복사됩니다.');
+  // --plain이면 쓴 그대로 남긴다.
+  cli('comment', created[0].code, '--body', '그냥 **글**', '--plain');
+  expect(JSON.parse(cli('task', created[0].code)).comments[1].body).toBe('그냥 **글**');
 });
