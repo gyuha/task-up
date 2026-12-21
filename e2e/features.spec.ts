@@ -178,3 +178,31 @@ test('태스크 상세에서 태스크 링크를 클립보드에 복사한다', 
   await page.goto(link);
   await expect(page.getByRole('dialog', { name: '링크 복사 작업' })).toBeVisible();
 });
+
+test('댓글 칸의 너비를 끌어 바꾸고, 다른 태스크를 열어도 그 너비를 쓴다', async ({ page }) => {
+  await openList(page, 'list', [{ title: '너비 하나' }, { title: '너비 둘' }]);
+  const feed = page.getByRole('complementary', { name: 'Comments' });
+  await page.getByText('너비 하나').click();
+  const before = (await feed.boundingBox())!;
+  expect(Math.round(before.width)).toBe(315);
+  const handle = (await page.getByRole('separator', { name: 'Resize comments' }).boundingBox())!;
+  const [x, y] = [handle.x + handle.width / 2, handle.y + 200];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 120, y, { steps: 6 });
+  await page.mouse.up();
+  expect(Math.round((await feed.boundingBox())!.width)).toBe(435);
+  // 너무 좁게 끌어도 최소 너비를 지킨다.
+  const again = (await page.getByRole('separator', { name: 'Resize comments' }).boundingBox())!;
+  await page.mouse.move(again.x + 3, y);
+  await page.mouse.down();
+  await page.mouse.move(again.x + 900, y, { steps: 6 });
+  await page.mouse.up();
+  expect(Math.round((await feed.boundingBox())!.width)).toBe(240);
+  // 저장돼서 다른 태스크와 새로고침 뒤에도 같은 너비다.
+  await page.getByRole('button', { name: 'Close' }).click();
+  await page.getByText('너비 둘').click();
+  expect(Math.round((await feed.boundingBox())!.width)).toBe(240);
+  await page.reload();
+  expect(Math.round((await feed.boundingBox())!.width)).toBe(240);
+});

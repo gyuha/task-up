@@ -1,7 +1,7 @@
 import {
   Archive, ArchiveRestore, Calendar, ChevronDown, ChevronUp, CircleDot, Flag, FolderInput, IdCard, Link2, ListChecks, Paperclip, Pencil, Plus, SendHorizontal, Tag, Trash2, UserRound, X,
 } from 'lucide-react';
-import { useEffect, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { useIsMutating } from '@tanstack/react-query';
 import { createPortal } from 'react-dom';
 import { Navigate, useParams } from 'react-router-dom';
@@ -281,8 +281,37 @@ function ActivityText({ activity: { field, from, to } }: { activity: TaskDetail[
 
 const clock = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' });
 
+const FEED_WIDTH_KEY = 'taskup:feed-width';
+const FEED_MIN = 240;
+const FEED_DEFAULT = 315;
+/** 저장된 댓글 칸 너비. 다른 태스크를 열어도 같은 너비로 연다. */
+const storedFeedWidth = () => {
+  const saved = Number(localStorage.getItem(FEED_WIDTH_KEY));
+  return Number.isFinite(saved) && saved >= FEED_MIN ? saved : FEED_DEFAULT;
+};
+
 function Feed({ task }: { task: TaskDetail }) {
   const { users, me } = useList();
+  const [width, setWidth] = useState(storedFeedWidth);
+  // 끌어서 너비를 바꾼다. 왼쪽 가장자리를 왼쪽으로 끌수록 넓어지고, 상세 쪽이 최소 360px은 남는다.
+  const startResize = (e: PointerEvent<HTMLDivElement>) => {
+    const modal = e.currentTarget.closest('.modal-body') as HTMLElement;
+    const max = Math.max(FEED_MIN, modal.clientWidth - 360);
+    const [startX, startWidth] = [e.clientX, width];
+    let latest = startWidth;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const move = (ev: globalThis.PointerEvent) => {
+      latest = Math.min(max, Math.max(FEED_MIN, Math.round(startWidth + startX - ev.clientX)));
+      setWidth(latest);
+    };
+    const stop = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', stop);
+      localStorage.setItem(FEED_WIDTH_KEY, String(latest));
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', stop);
+  };
   const send = useSend();
   const [body, setBody] = useState('');
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -302,7 +331,8 @@ function Feed({ task }: { task: TaskDetail }) {
     await send.mutateAsync(['POST', `tasks/${task.id}/comments`, { body }]).then(() => setBody(''), () => {});
   };
   return (
-    <aside className="feed" aria-label="Comments">
+    <aside className="feed" aria-label="Comments" style={{ width }}>
+      <div className="feed-resize" role="separator" aria-orientation="vertical" aria-label={tr('resizeComments')} onPointerDown={startResize} onDoubleClick={() => { setWidth(FEED_DEFAULT); localStorage.removeItem(FEED_WIDTH_KEY); }} />
       <header><b>Comments</b><span className="muted">Created {shortDate(localDay(new Date(task.createdAt)))}</span></header>
       {/* column-reverse라서 처음 열 때 최신 항목이 보인다. */}
       <div className="feed-scroll">
