@@ -39,6 +39,15 @@ node scripts/taskup.mjs tasks <listId>
 # Create a task in a list
 node scripts/taskup.mjs create-task <listId> --title "Ship v1" --desc "Details..."
 
+# Task detail (id or 5-char code), including comments, activity, and the Space's statuses
+node scripts/taskup.mjs task <id|code>
+
+# Add a comment
+node scripts/taskup.mjs comment <id|code> --body "Done."
+
+# Change status by name (--create adds a missing status; Space admin only)
+node scripts/taskup.mjs set-status <id|code> "진행중"
+
 # Read or write the Offidia Docs JSON document
 node scripts/taskup.mjs docs get
 node scripts/taskup.mjs docs set ./doc.json
