@@ -5,6 +5,7 @@ import { usePlace } from '../live';
 import { SelectionMenu } from './SelectionMenu';
 import { quoteToComment } from '../quoteComment';
 import { useEditorExtensions } from './useEditorExtensions';
+import { tr } from '../i18n';
 import { parseDescription } from './richText';
 
 const json = (editor: Editor) => JSON.stringify(editor.getJSON());
@@ -20,7 +21,7 @@ export function RichEditor({ value, taskId, save }: { value: string; taskId: num
   const editor = useEditor({
     extensions: useEditorExtensions(taskId),
     content: parseDescription(value),
-    editorProps: { attributes: { class: 'description rich', role: 'textbox', 'aria-label': 'Description', 'aria-multiline': 'true' } },
+    editorProps: { attributes: { class: 'description rich', role: 'textbox', 'aria-label': tr('ed_description'), 'aria-multiline': 'true' } },
     onFocus: ({ editor: e }) => {
       start.current = { value: latest.current.value, json: json(e) };
       setEditing(true);

@@ -1,5 +1,6 @@
 import type { Editor, Range } from '@tiptap/core';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { tr } from '../i18n';
 
 export type SlashItem = {
   id: string; title: string; icon: string; section: 'Suggestions' | 'Text'; keywords: string; color?: string;
@@ -51,7 +52,7 @@ export const SlashMenu = forwardRef<SlashMenuHandle, { items: SlashItem[]; query
       },
     }), [shown, index, parent, choose]);
 
-    if (!items.length) return <div className="slash-menu" role="listbox" aria-label="Blocks"><p className="slash-empty">No results</p></div>;
+    if (!items.length) return <div className="slash-menu" role="listbox" aria-label={tr('sl_blocks')}><p className="slash-empty">{tr('sl_noResults')}</p></div>;
     if (parent) {
       return (
         <div className="slash-menu sub" role="listbox" aria-label={parent.title}>
@@ -67,12 +68,12 @@ export const SlashMenu = forwardRef<SlashMenuHandle, { items: SlashItem[]; query
       );
     }
     return (
-      <div className="slash-menu" role="listbox" aria-label="Blocks" ref={list}>
+      <div className="slash-menu" role="listbox" aria-label={tr('sl_blocks')} ref={list}>
         {SECTIONS.map((section) => {
           const own = ordered.filter((i) => i.section === section);
           return own.length > 0 && (
             <section key={section}>
-              <h4>{section}</h4>
+              <h4>{tr(`sl_sec_${section}`)}</h4>
               <div className="slash-grid">
                 {own.map((item) => (
                   <button

@@ -250,3 +250,33 @@ test('스킬 CLI가 남긴 마크다운 표는 댓글에서 표로 보인다', a
   }));
   expect(detail.comments[0].bodyText).toContain('| 슬라이드 유형 | 현재 화면 | 상태 |\n| --- | --- | --- |');
 });
+
+test.describe('한국어 화면', () => {
+  test.use({ locale: 'ko-KR' });
+
+  test('태스크 상세의 항목, 활동 기록, 댓글 칸이 한국어로 보인다', async ({ page }) => {
+    await openList(page, 'list', [{ title: '번역 확인 작업' }]);
+    await page.getByText('번역 확인 작업').click();
+    const modal = page.getByRole('dialog', { name: '번역 확인 작업' });
+    for (const name of ['하위 태스크', '체크리스트', '종속', '첨부 파일']) await expect(modal.getByRole('region', { name })).toBeVisible();
+    await expect(modal.getByText('담당자', { exact: true })).toBeVisible();
+    await expect(modal.getByText('시작 → 마감')).toBeVisible();
+    const feed = page.getByRole('complementary', { name: '댓글' });
+    await expect(feed.getByText('이 태스크를 만들었습니다')).toBeVisible();
+    await expect(feed.getByText('나', { exact: true })).toBeVisible();
+    await expect(feed.getByText('⌘↵로 보내기')).toBeVisible();
+    await expect(feed.getByRole('textbox', { name: '댓글 쓰기' })).toBeVisible();
+    // 설명 편집기의 안내 문구와 `/` 블록 메뉴도 한국어다.
+    const description = modal.getByRole('textbox', { name: '설명' });
+    await expect(description.locator('p')).toHaveAttribute('data-placeholder', "설명을 추가하거나 '/'를 입력해 명령을 쓰세요");
+    await description.click();
+    await page.keyboard.type('/');
+    await expect(page.getByRole('listbox', { name: '블록' })).toBeVisible();
+    await expect(page.getByRole('option', { name: '체크리스트' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    // 상태를 바꾸면 활동 기록도 한국어 문장으로 남는다.
+    await modal.getByLabel('상태 변경').first().click();
+    await page.getByRole('button', { name: '진행중', exact: true }).click();
+    await expect(feed.getByText(/상태를 .*할일.*에서 .*진행중.*\(으\)로 바꿨습니다/)).toBeVisible();
+  });
+});

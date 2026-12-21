@@ -13,6 +13,7 @@ import { Details, DetailsContent, DetailsSummary } from '@tiptap/extension-detai
 import StarterKit from '@tiptap/starter-kit';
 import TextAlign from '@tiptap/extension-text-align';
 import { BackgroundColor, Color, TextStyle } from '@tiptap/extension-text-style';
+import { tr, trEn, trv } from '../i18n';
 import { openLightbox } from '../Lightbox';
 import { MentionMenu, type MentionItem, type MentionMenuHandle } from './MentionMenu';
 import { SlashMenu, type SlashItem, type SlashMenuHandle } from './SlashMenu';
@@ -39,7 +40,7 @@ const Banner = Node.create({
       kind.contentEditable = 'false';
       kind.className = 'banner-kind';
       kind.textContent = '🔖';
-      kind.title = 'Change banner color';
+      kind.title = tr('ed_bannerColor');
       kind.addEventListener('mousedown', (e) => e.preventDefault());
       let current = node;
       const paint = () => { dom.className = 'banner'; dom.dataset.color = current.attrs.color; dom.dataset.strong = String(current.attrs.strong); };
@@ -107,9 +108,9 @@ const Button = Node.create({
           if (/^https?:\/\//.test(current.attrs.href)) window.open(current.attrs.href, '_blank', 'noreferrer');
           return;
         }
-        const label = window.prompt('Button label', current.attrs.label);
+        const label = window.prompt(tr('ed_buttonLabelPrompt'), current.attrs.label);
         if (label === null) return;
-        const href = window.prompt('Button link (https://…)', current.attrs.href);
+        const href = window.prompt(tr('ed_buttonLinkPrompt'), current.attrs.href);
         const pos = getPos();
         if (href === null || pos === undefined) return;
         editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { label: label.trim() || 'Button', href: href.trim() }));
@@ -145,7 +146,7 @@ const Mention = (source: MentionSource) => Node.create({
       const paint = () => {
         dom.className = `mention mention-${current.attrs.kind}`;
         dom.textContent = current.attrs.kind === 'user' ? `@${current.attrs.label}` : current.attrs.label;
-        dom.title = current.attrs.kind === 'task' ? 'Open task' : '';
+        dom.title = current.attrs.kind === 'task' ? tr('ed_openTask') : '';
       };
       dom.addEventListener('click', () => {
         if (current.attrs.kind !== 'task') return;
@@ -312,9 +313,9 @@ export function slashItems(upload: UploadFile): SlashItem[] {
   };
   const chain = (e: Editor, r: Range) => e.chain().focus().deleteRange(r);
   const items: SlashItem[] = [
-    { id: 'checklist', title: 'Checklist', icon: '☑', section: 'Suggestions', keywords: 'todo task', run: (e, r) => void chain(e, r).toggleTaskList().run() },
-    { id: 'columns', title: 'Columns', icon: '▥', section: 'Suggestions', keywords: 'layout', run: () => {}, children: [
-      ...([2, 3, 4] as const).map((count): SlashItem => ({ id: `columns-${count}`, title: `${count} Columns`, icon: '▥', section: 'Suggestions', keywords: '', run: (e, r) => void chain(e, r).insertContent({
+    { id: 'checklist', title: tr('sl_checklist'), icon: '☑', section: 'Suggestions', keywords: 'todo task', run: (e, r) => void chain(e, r).toggleTaskList().run() },
+    { id: 'columns', title: tr('sl_columns'), icon: '▥', section: 'Suggestions', keywords: 'layout', run: () => {}, children: [
+      ...([2, 3, 4] as const).map((count): SlashItem => ({ id: `columns-${count}`, title: trv('sl_columnsN', { count: String(count) }), icon: '▥', section: 'Suggestions', keywords: '', run: (e, r) => void chain(e, r).insertContent({
       type: 'columns', content: Array.from({ length: count }, () => ({ type: 'column', content: [{ type: 'paragraph' }] })),
     }).command(({ tr, dispatch }) => {
       // 삽입 뒤 커서는 마지막 열에 있다. 첫 열의 첫 단락으로 옮긴다.
@@ -325,34 +326,36 @@ export function slashItems(upload: UploadFile): SlashItem[] {
       return true;
     }).run() }))
     ] },
-    { id: 'banners', title: 'Banners', icon: '🔖', section: 'Suggestions', keywords: 'callout note color', run: () => {}, children: [true, false].flatMap((strong) => BANNER_COLORS.map((color): SlashItem => ({
-      id: `banner-${strong ? 'strong-' : ''}${color}`, title: `${strong ? 'Strong ' : ''}${color} banner`.replace(/^./, (c) => c.toUpperCase()), icon: '■', color: `var(--banner-${color}${strong ? '' : '-soft'})`,
+    { id: 'banners', title: tr('sl_banners'), icon: '🔖', section: 'Suggestions', keywords: 'callout note color', run: () => {}, children: [true, false].flatMap((strong) => BANNER_COLORS.map((color): SlashItem => ({
+      id: `banner-${strong ? 'strong-' : ''}${color}`, title: trv(strong ? 'sl_strongBanner' : 'sl_banner', { color: strong ? tr(`ed_c_${color}`).toLowerCase() : tr(`ed_c_${color}`) }), icon: '■', color: `var(--banner-${color}${strong ? '' : '-soft'})`,
       section: 'Suggestions', keywords: '',
       run: (e, r) => void chain(e, r).insertContent({ type: 'banner', attrs: { color, strong }, content: [{ type: 'paragraph' }] }).run(),
     }))) },
-    { id: 'toggle', title: 'Toggle list', icon: '▸', section: 'Suggestions', keywords: 'collapse details', run: (e, r) => void chain(e, r).setDetails().run() },
-    { id: 'button', title: 'Button', icon: '🔘', section: 'Suggestions', keywords: 'link cta', run: (e, r) => {
+    { id: 'toggle', title: tr('sl_toggle'), icon: '▸', section: 'Suggestions', keywords: 'collapse details', run: (e, r) => void chain(e, r).setDetails().run() },
+    { id: 'button', title: tr('sl_button'), icon: '🔘', section: 'Suggestions', keywords: 'link cta', run: (e, r) => {
       chain(e, r).run();
-      const label = window.prompt('Button label', 'Button');
+      const label = window.prompt(tr('ed_buttonLabelPrompt'), 'Button');
       if (label === null) return;
-      const href = window.prompt('Button link (https://…)', 'https://');
+      const href = window.prompt(tr('ed_buttonLinkPrompt'), 'https://');
       if (href === null) return;
       e.chain().focus().insertContent({ type: 'button', attrs: { label: label.trim() || 'Button', href: href.trim() } }).run();
     } },
-    { id: 'image', title: 'Image', icon: '🖼', section: 'Suggestions', keywords: 'picture photo upload', run: (e, r) => void insertMedia('image/png,image/jpeg,image/gif,image/webp')(e, r) },
-    { id: 'video', title: 'Video', icon: '🎬', section: 'Suggestions', keywords: 'movie mp4 upload', run: (e, r) => void insertMedia('video/mp4,video/webm')(e, r) },
-    { id: 'file', title: 'File', icon: '📎', section: 'Suggestions', keywords: 'attachment upload', run: (e, r) => void insertMedia('')(e, r) },
-    { id: 'normal', title: 'Normal text', icon: 'T', section: 'Text', keywords: 'paragraph', run: (e, r) => void chain(e, r).setParagraph().run() },
-    { id: 'h1', title: 'Heading 1', icon: 'H₁', section: 'Text', keywords: 'title', run: (e, r) => void chain(e, r).setHeading({ level: 1 }).run() },
-    { id: 'h2', title: 'Heading 2', icon: 'H₂', section: 'Text', keywords: 'title', run: (e, r) => void chain(e, r).setHeading({ level: 2 }).run() },
-    { id: 'h3', title: 'Heading 3', icon: 'H₃', section: 'Text', keywords: 'title', run: (e, r) => void chain(e, r).setHeading({ level: 3 }).run() },
-    { id: 'bullet', title: 'Bulleted list', icon: '•', section: 'Text', keywords: 'unordered', run: (e, r) => void chain(e, r).toggleBulletList().run() },
-    { id: 'numbered', title: 'Numbered list', icon: '1.', section: 'Text', keywords: 'ordered', run: (e, r) => void chain(e, r).toggleOrderedList().run() },
-    { id: 'quote', title: 'Quote', icon: '❝', section: 'Text', keywords: 'blockquote', run: (e, r) => void chain(e, r).setBlockquote().run() },
-    { id: 'code', title: 'Code block', icon: '</>', section: 'Text', keywords: 'pre', run: (e, r) => void chain(e, r).setCodeBlock().run() },
-    { id: 'divider', title: 'Divider', icon: '—', section: 'Text', keywords: 'line rule hr', run: (e, r) => void chain(e, r).setHorizontalRule().run() },
+    { id: 'image', title: tr('sl_image'), icon: '🖼', section: 'Suggestions', keywords: 'picture photo upload', run: (e, r) => void insertMedia('image/png,image/jpeg,image/gif,image/webp')(e, r) },
+    { id: 'video', title: tr('sl_video'), icon: '🎬', section: 'Suggestions', keywords: 'movie mp4 upload', run: (e, r) => void insertMedia('video/mp4,video/webm')(e, r) },
+    { id: 'file', title: tr('sl_file'), icon: '📎', section: 'Suggestions', keywords: 'attachment upload', run: (e, r) => void insertMedia('')(e, r) },
+    { id: 'normal', title: tr('sl_normal'), icon: 'T', section: 'Text', keywords: 'paragraph', run: (e, r) => void chain(e, r).setParagraph().run() },
+    { id: 'h1', title: tr('sl_h1'), icon: 'H₁', section: 'Text', keywords: 'title', run: (e, r) => void chain(e, r).setHeading({ level: 1 }).run() },
+    { id: 'h2', title: tr('sl_h2'), icon: 'H₂', section: 'Text', keywords: 'title', run: (e, r) => void chain(e, r).setHeading({ level: 2 }).run() },
+    { id: 'h3', title: tr('sl_h3'), icon: 'H₃', section: 'Text', keywords: 'title', run: (e, r) => void chain(e, r).setHeading({ level: 3 }).run() },
+    { id: 'bullet', title: tr('sl_bullet'), icon: '•', section: 'Text', keywords: 'unordered', run: (e, r) => void chain(e, r).toggleBulletList().run() },
+    { id: 'numbered', title: tr('sl_numbered'), icon: '1.', section: 'Text', keywords: 'ordered', run: (e, r) => void chain(e, r).toggleOrderedList().run() },
+    { id: 'quote', title: tr('sl_quote'), icon: '❝', section: 'Text', keywords: 'blockquote', run: (e, r) => void chain(e, r).setBlockquote().run() },
+    { id: 'code', title: tr('sl_code'), icon: '</>', section: 'Text', keywords: 'pre', run: (e, r) => void chain(e, r).setCodeBlock().run() },
+    { id: 'divider', title: tr('sl_divider'), icon: '—', section: 'Text', keywords: 'line rule hr', run: (e, r) => void chain(e, r).setHorizontalRule().run() },
   ];
-  return items;
+  // 영어 이름으로도 찾을 수 있게, 영어 제목을 검색어에 덧붙인다.
+  const withEnglish = (list: SlashItem[]): SlashItem[] => list.map((i) => ({ ...i, keywords: `${i.keywords} ${trEn(i.id.startsWith('columns-') ? 'sl_columns' : i.id.startsWith('banner-') ? 'sl_banners' : `sl_${i.id}`)}`, ...(i.children ? { children: withEnglish(i.children) } : {}) }));
+  return withEnglish(items);
 }
 
 /** 빈 줄이나 공백 뒤에 `/`를 치면 블록 메뉴를 연다. */
@@ -408,7 +411,7 @@ function Slash(upload: UploadFile, extra: SlashItem[] = []) {
 /** 편집기를 쓰는 화면이 더하는 블록과 `/` 메뉴 항목(Docs의 연결된 데이터베이스 보기 등) */
 export type EditorExtras = { extensions?: Node[]; slash?: SlashItem[] };
 
-export function editorExtensions(upload: UploadFile, mentions: MentionSource, placeholder = "Add description, or type '/' for commands", extras: EditorExtras = {}) {
+export function editorExtensions(upload: UploadFile, mentions: MentionSource, placeholder = tr('ed_placeholder'), extras: EditorExtras = {}) {
   return [
     StarterKit.configure({ heading: { levels: [1, 2, 3] }, link: { openOnClick: false, autolink: true, HTMLAttributes: { target: '_blank', rel: 'noreferrer' } } }),
     TaskList, TaskItem.configure({ nested: true }),
@@ -417,7 +420,7 @@ export function editorExtensions(upload: UploadFile, mentions: MentionSource, pl
     Details.configure({ persist: true }), DetailsSummary, DetailsContent,
     TextStyle, Color, BackgroundColor, TextAlign.configure({ types: ['heading', 'paragraph'] }),
     Video, Banner, Columns, Column, Button,
-    Placeholder.configure({ placeholder: ({ node }) => (node.type.name === 'detailsSummary' ? 'Toggle title' : placeholder) }),
+    Placeholder.configure({ placeholder: ({ node }) => (node.type.name === 'detailsSummary' ? tr('ed_toggleTitle') : placeholder) }),
     Slash(upload, extras.slash), Mention(mentions), DropFiles(upload), ImageViewer,
     ...(extras.extensions ?? []),
   ];
