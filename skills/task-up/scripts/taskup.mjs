@@ -73,7 +73,8 @@ if (!cmd || cmd === '--help' || cmd === '-h') {
   taskup create-task <listId> --title "<title>" [--desc "<description>"]
   taskup task <id|code>                      task detail with comments and activity
   taskup comment <id|code> --body "<text>"
-  taskup set-status <id|code> "<status name>" [--create]
+  taskup set-status <id|code> "<status name>" [--create] [--comment "<text>"]
+                                             (moving to "테스트" requires --comment: what was done)
   taskup docs get
   taskup docs set <file.json>`);
   process.exit(0);
@@ -114,7 +115,13 @@ if (cmd === 'configure') {
   console.log(JSON.stringify(await req('POST', `tasks/${task.id}/comments`, { body }), null, 2));
 } else if (cmd === 'set-status') {
   const name = args[2];
-  if (!args[1] || !name) { console.error('Usage: taskup set-status <id|code> "<status name>" [--create]'); process.exit(1); }
+  const comment = flag(args, '--comment');
+  if (!args[1] || !name) { console.error('Usage: taskup set-status <id|code> "<status name>" [--create] [--comment "<text>"]'); process.exit(1); }
+  // 구현이 끝나 "테스트"로 넘길 때는 처리한 내용을 댓글로 남겨야 한다. 댓글 없이 상태만 바꾸지 못하게 막는다.
+  if (name === '테스트' && !comment) {
+    console.error('Moving to "테스트" requires --comment "[결과] ..." describing what was done (changes, changed files, verification).');
+    process.exit(1);
+  }
   const task = await getTask(args[1]);
   const space = await spaceOf(task);
   let status = space.statuses.find((st) => st.name === name);
@@ -126,8 +133,10 @@ if (cmd === 'configure') {
     console.error(`Status "${name}" not found in space "${space.name}". Existing: ${space.statuses.map((st) => st.name).join(', ')}. Pass --create to add it (Space admin only).`);
     process.exit(1);
   }
+  // 댓글을 먼저 단다. 댓글이 실패하면 상태는 바뀌지 않는다.
+  if (comment) await req('POST', `tasks/${task.id}/comments`, { body: comment });
   await req('PATCH', `tasks/${task.id}`, { statusId: status.id });
-  console.log(`Task ${task.id} → ${status.name}`);
+  console.log(`Task ${task.id} → ${status.name}${comment ? ' (comment added)' : ''}`);
 } else if (cmd === 'docs' && args[1] === 'get') {
   console.log(JSON.stringify(await req('GET', 'docs/document'), null, 2));
 } else if (cmd === 'docs' && args[1] === 'set') {

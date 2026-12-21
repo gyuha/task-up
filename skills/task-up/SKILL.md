@@ -48,6 +48,10 @@ node scripts/taskup.mjs comment <id|code> --body "Done."
 # Change status by name (--create adds a missing status; Space admin only)
 node scripts/taskup.mjs set-status <id|code> "진행중"
 
+# Change status and leave a comment in one step (the comment is posted first).
+# Moving to "테스트" requires --comment describing what was done.
+node scripts/taskup.mjs set-status <id|code> "테스트" --create --comment "[결과] ..."
+
 # Read or write the Offidia Docs JSON document
 node scripts/taskup.mjs docs get
 node scripts/taskup.mjs docs set ./doc.json
