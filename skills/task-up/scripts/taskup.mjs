@@ -119,7 +119,7 @@ if (cmd === 'configure') {
   if (!args[1] || !name) { console.error('Usage: taskup set-status <id|code> "<status name>" [--create] [--comment "<text>"]'); process.exit(1); }
   // 구현이 끝나 "테스트"로 넘길 때는 처리한 내용을 댓글로 남겨야 한다. 댓글 없이 상태만 바꾸지 못하게 막는다.
   if (name === '테스트' && !comment) {
-    console.error('Moving to "테스트" requires --comment "[결과] ..." describing what was done (changes, changed files, verification).');
+    console.error('Moving to "테스트" requires --comment "[결과] ..." written for planners/sales: what changed for users, how to check it, caveats (no code terms).');
     process.exit(1);
   }
   const task = await getTask(args[1]);
