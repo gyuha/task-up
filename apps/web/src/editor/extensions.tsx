@@ -7,6 +7,7 @@ import { Suggestion } from '@tiptap/suggestion';
 import Image from '@tiptap/extension-image';
 import Placeholder from '@tiptap/extension-placeholder';
 import TaskItem from '@tiptap/extension-task-item';
+import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
 import TaskList from '@tiptap/extension-task-list';
 import { Details, DetailsContent, DetailsSummary } from '@tiptap/extension-details';
 import StarterKit from '@tiptap/starter-kit';
@@ -411,6 +412,7 @@ export function editorExtensions(upload: UploadFile, mentions: MentionSource, pl
   return [
     StarterKit.configure({ heading: { levels: [1, 2, 3] }, link: { openOnClick: false, autolink: true, HTMLAttributes: { target: '_blank', rel: 'noreferrer' } } }),
     TaskList, TaskItem.configure({ nested: true }),
+    Table, TableRow, TableHeader, TableCell, // 표. 스킬(CLI)이 남긴 마크다운 표를 보여 주고, 쓸 때는 Tab으로 칸을 옮긴다.
     Image.configure({ allowBase64: false, resize: { enabled: true, directions: ['bottom-right', 'bottom-left', 'top-right', 'top-left'], minWidth: 60, minHeight: 40, alwaysPreserveAspectRatio: true } }),
     Details.configure({ persist: true }), DetailsSummary, DetailsContent,
     TextStyle, Color, BackgroundColor, TextAlign.configure({ types: ['heading', 'paragraph'] }),

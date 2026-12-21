@@ -229,3 +229,24 @@ test('스킬 CLI가 마크다운 댓글을 서식 있는 댓글로 남기고, �
   cli('comment', created[0].code, '--body', '그냥 **글**', '--plain');
   expect(JSON.parse(cli('task', created[0].code)).comments[1].body).toBe('그냥 **글**');
 });
+
+test('스킬 CLI가 남긴 마크다운 표는 댓글에서 표로 보인다', async ({ page }) => {
+  const { created } = await openList(page, 'list', [{ title: '표 댓글 작업' }]);
+  const { key } = await (await page.request.post('/api/auth/api-keys', { data: { name: 'e2e-cli-table' } })).json();
+  execFileSync('node', ['skills/task-up/scripts/taskup.mjs', 'comment', created[0].code, '--body',
+    '## 대응\n\n| 슬라이드 유형 | 현재 화면 | 상태 |\n|---|---|---|\n| 변심반품 | 반품 > 단순 변심 | 있음 |\n| 미수령 | 배송사고 > **미수령** | 있음 |'], {
+    env: { ...process.env, TASKUP_URL: new URL(page.url()).origin, TASKUP_API_KEY: key }, encoding: 'utf8',
+  });
+  await page.reload();
+  await page.getByText('표 댓글 작업').click();
+  const feed = page.getByRole('complementary', { name: 'Comments' });
+  await expect(feed.getByRole('columnheader')).toHaveText(['슬라이드 유형', '현재 화면', '상태']);
+  await expect(feed.getByRole('row')).toHaveCount(3);
+  await expect(feed.getByRole('cell', { name: '반품 > 단순 변심' })).toBeVisible();
+  await expect(feed.locator('td strong', { hasText: '미수령' })).toBeVisible();
+  // 글로 되돌려 읽어도 마크다운 표다.
+  const detail = JSON.parse(execFileSync('node', ['skills/task-up/scripts/taskup.mjs', 'task', created[0].code], {
+    env: { ...process.env, TASKUP_URL: new URL(page.url()).origin, TASKUP_API_KEY: key }, encoding: 'utf8',
+  }));
+  expect(detail.comments[0].bodyText).toContain('| 슬라이드 유형 | 현재 화면 | 상태 |\n| --- | --- | --- |');
+});

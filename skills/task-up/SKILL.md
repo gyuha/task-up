@@ -51,6 +51,7 @@ node scripts/taskup.mjs comment <id|code> --body "## Done\n- **Fixed** the copy 
 # Markdown supported (also for --desc and --comment):
 #   # / ## / ### headings   - bullet / 1. numbered / - [ ] checklist (indent to nest)
 #   > quote   ``` code ```   ---   **bold** *italic* ~~strike~~ `code` [text](url) bare URLs
+#   | a | b |  tables (a |---|---| separator row under the header row is required)
 
 # Change status by name (--create adds a missing status; Space admin only)
 node scripts/taskup.mjs set-status <id|code> "진행중"

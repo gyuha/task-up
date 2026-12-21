@@ -347,6 +347,13 @@ div.description:hover { background: #fafafa; }
 .rich h2 { margin: 10px 0 4px; font-size: 21px; line-height: 28px; }
 .rich h3 { margin: 8px 0 4px; font-size: 17px; line-height: 24px; }
 .rich ul, .rich ol { margin: 0; padding-left: 24px; }
+/* 표: 칸마다 테두리, 머리글 칸은 연한 배경. 좁은 곳(댓글 칸)에서는 표만 가로로 넘긴다. */
+.rich .tableWrapper { margin: 8px 0; overflow-x: auto; }
+.rich table { border-collapse: collapse; width: 100%; table-layout: auto; font-size: 13px; }
+.rich th, .rich td { min-width: 60px; padding: 6px 10px; border: 1px solid var(--border); vertical-align: top; text-align: left; }
+.rich th { background: var(--hover); font-weight: 600; }
+.rich td > p, .rich th > p { margin: 0; }
+.rich .selectedCell { background: var(--purple-soft); }
 .rich ul[data-type='taskList'] { padding-left: 2px; list-style: none; }
 .rich ul[data-type='taskList'] li { display: flex; gap: 8px; align-items: flex-start; }
 .rich ul[data-type='taskList'] li > label { flex: none; margin-top: 4px; user-select: none; }

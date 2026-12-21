@@ -49,3 +49,26 @@ test('문서를 다시 글로 읽으면 마크다운이 된다', () => {
   assert.equal(docToText(mdToDoc(md)), md);
   assert.equal(docToText('그냥 글'), '그냥 글');
 });
+
+test('표: 머리글·본문 칸, 칸 안의 서식, 빠진 칸, 이스케이프', () => {
+  const { content } = doc('| 유형 | 화면 | 상태 |\n|---|---|---|\n| 변심반품 | 반품 > **단순 변심** | 있음 |\n| 변심교환 | 없음 |');
+  const [table] = content;
+  assert.equal(table.type, 'table');
+  assert.deepEqual(table.content.map((r) => r.content.map((c) => c.type)), [['tableHeader', 'tableHeader', 'tableHeader'], ['tableCell', 'tableCell', 'tableCell'], ['tableCell', 'tableCell', 'tableCell']]);
+  const cellText = (r, c) => table.content[r].content[c].content[0].content?.map((n) => n.text).join('');
+  assert.equal(cellText(0, 0), '유형');
+  assert.equal(cellText(1, 1), '반품 > 단순 변심');
+  assert.equal(table.content[1].content[1].content[0].content[1].marks[0].type, 'bold');
+  assert.equal(cellText(2, 2), undefined); // 빠진 칸은 빈 칸
+  assert.equal(doc('| a \\| b | c |\n|---|---|\n| 1 | 2 |').content[0].content[0].content[0].content[0].content[0].text, 'a | b');
+});
+
+test('표 앞뒤의 글과 구분 줄 없는 | 줄은 표가 아니다', () => {
+  assert.deepEqual(doc('앞 글\n| a | b |\n|---|---|\n| 1 | 2 |\n뒤 글').content.map((n) => n.type), ['paragraph', 'table', 'paragraph']);
+  assert.deepEqual(doc('| 그냥 | 줄 |').content.map((n) => n.type), ['paragraph']);
+});
+
+test('표를 다시 글로 읽으면 마크다운 표가 된다', () => {
+  const md = '| 유형 | 상태 |\n| --- | --- |\n| 반품 | **있음** |';
+  assert.equal(docToText(mdToDoc(md)), md);
+});

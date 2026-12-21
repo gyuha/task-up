@@ -1,6 +1,6 @@
 // Task Up의 댓글·설명은 TipTap 문서(JSON 문자열)다. 마크다운 글을 그 문서로 바꾸고(mdToDoc),
 // 읽을 때는 문서를 마크다운 글로 되돌린다(docToText). 외부 패키지 없이 쓰려고 쓰는 문법만 다룬다.
-//   블록: # 제목(1~3단계), - / * 목록, 1. 번호 목록, - [ ] / - [x] 체크리스트(들여쓰기로 중첩), > 인용, ``` 코드, ---
+//   블록: # 제목(1~3단계), - / * 목록, 1. 번호 목록, - [ ] / - [x] 체크리스트(들여쓰기로 중첩), > 인용, ``` 코드, ---, | 표 |
 //   인라인: **굵게**, *기울임*, ~~취소선~~, `코드`, [글](주소), 그냥 주소
 
 const text = (value, marks) => (marks.length ? { type: 'text', text: value, marks } : { type: 'text', text: value });
@@ -44,6 +44,24 @@ const LIST_LINE = /^(\s*)([-*+]|\d+\.)\s+(.*)$/;
 const FENCE = /^\s*```\s*([\w+-]*)\s*$/;
 const HEADING = /^(#{1,6})\s+(.*)$/;
 const RULE = /^\s*([-*_])(\s*\1){2,}\s*$/;
+// 표: 머리글 줄 바로 아래에 | --- | --- | 구분 줄이 있어야 표다.
+const TABLE_ROW = /^\s*\|.*\|\s*$/;
+const TABLE_RULE = /^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?\s*$/;
+const splitRow = (line) => line.trim().replace(/^\|/, '').replace(/\|$/, '').split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\\|/g, '|'));
+const isTableAt = (lines, i) => TABLE_ROW.test(lines[i]) && i + 1 < lines.length && TABLE_RULE.test(lines[i + 1]) && lines[i + 1].includes('-');
+
+function tableNode(rows) {
+  const width = Math.max(...rows.map((r) => r.length));
+  const cell = (type, text) => ({ type, content: [paragraph([text])] });
+  return {
+    type: 'table',
+    content: rows.map((cells, r) => ({
+      type: 'tableRow',
+      content: Array.from({ length: width }, (_, c) => cell(r === 0 ? 'tableHeader' : 'tableCell', cells[c] ?? '')),
+    })),
+  };
+}
+
 const startsBlock = (line) => FENCE.test(line) || HEADING.test(line) || RULE.test(line) || line.startsWith('>') || LIST_LINE.test(line);
 
 function listItem(line) {
@@ -118,6 +136,13 @@ function blocks(lines) {
       out.push({ type: 'blockquote', content: blocks(quoted) });
       continue;
     }
+    if (isTableAt(lines, i)) {
+      const rows = [splitRow(line)];
+      i += 2; // 머리글과 구분 줄
+      while (i < lines.length && TABLE_ROW.test(lines[i])) rows.push(splitRow(lines[i++]));
+      out.push(tableNode(rows));
+      continue;
+    }
     if (LIST_LINE.test(line)) {
       const list = [];
       while (i < lines.length && LIST_LINE.test(lines[i])) list.push(lines[i++]);
@@ -125,7 +150,7 @@ function blocks(lines) {
       continue;
     }
     const para = [];
-    while (i < lines.length && lines[i].trim() && !startsBlock(lines[i])) para.push(lines[i++]);
+    while (i < lines.length && lines[i].trim() && !startsBlock(lines[i]) && !isTableAt(lines, i)) para.push(lines[i++]);
     out.push(paragraph(para));
   }
   return out;
@@ -163,6 +188,12 @@ function blockText(node, depth = 0) {
     case 'heading': return `${'#'.repeat(node.attrs?.level ?? 1)} ${inlineText(node)}`;
     case 'codeBlock': return `\`\`\`${node.attrs?.language ?? ''}\n${kids.map((k) => k.text ?? '').join('')}\n\`\`\``;
     case 'horizontalRule': return '---';
+    case 'table': {
+      const rows = kids.map((row) => (row.content ?? []).map((cell) => (cell.content ?? []).map((k) => blockText(k)).join(' ').replace(/\n/g, ' ').replace(/\|/g, '\\|')));
+      if (!rows.length) return '';
+      const line = (cells) => `| ${cells.join(' | ')} |`;
+      return [line(rows[0]), line(rows[0].map(() => '---')), ...rows.slice(1).map(line)].join('\n');
+    }
     case 'blockquote': return kids.map((k) => blockText(k)).join('\n\n').split('\n').map((l) => `> ${l}`).join('\n');
     case 'bulletList': case 'orderedList': case 'taskList':
       return kids.map((item, i) => {
