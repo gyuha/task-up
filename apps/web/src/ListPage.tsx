@@ -35,7 +35,7 @@ const VIEWS = {
   timeline: { label: 'Timeline', icon: SquareChartGantt, color: '#f76b15', component: TimelineView },
 };
 
-/** 주소의 리스트는 5자리 코드다(예전 숫자 id 주소도 열린다). */
+/** 주소의 리스트는 6자리 코드다(예전 숫자 id 주소도 열린다). */
 export function ListPage({ me }: { me: User }) {
   const { listId: key } = useParams();
   const spaces = useSpaces();
@@ -104,7 +104,7 @@ function ListContent({ me, scope }: { me: User; scope: Scope }) {
     && matchesText(t.title, query)
     && matches(t, filters));
 
-  /** 주소에는 태스크의 5자리 코드를 쓴다. 이 리스트에 없는 태스크(멘션·종속 등)는 코드를 서버에서 읽어 온다. */
+  /** 주소에는 태스크의 6자리 코드를 쓴다. 이 리스트에 없는 태스크(멘션·종속 등)는 코드를 서버에서 읽어 온다. */
   const setTask = (id: number | null) => {
     const put = (code: string | null) => setParams((p) => { code === null ? p.delete('task') : p.set('task', code); return p; });
     if (id === null) return put(null);

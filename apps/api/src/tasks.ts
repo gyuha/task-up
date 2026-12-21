@@ -203,7 +203,7 @@ export class TasksService {
 
   async idOf(key: string) {
     if (/^\d+$/.test(key)) return Number(key);
-    const found = /^[a-z0-9]{5}$/.test(key) ? await this.tasks.findOne({ where: { code: key }, select: { id: true } }) : null;
+    const found = /^[a-z0-9]{5,6}$/.test(key) ? await this.tasks.findOne({ where: { code: key }, select: { id: true } }) : null;
     if (!found) throw new NotFoundException();
     return found.id;
   }

@@ -1,5 +1,5 @@
 import {
-  Archive, ArchiveRestore, Calendar, ChevronDown, ChevronUp, CircleDot, Flag, FolderInput, ListChecks, Paperclip, Pencil, Plus, SendHorizontal, Tag, Trash2, UserRound, X,
+  Archive, ArchiveRestore, Calendar, ChevronDown, ChevronUp, CircleDot, Flag, FolderInput, IdCard, Link2, ListChecks, Paperclip, Pencil, Plus, SendHorizontal, Tag, Trash2, UserRound, X,
 } from 'lucide-react';
 import { useEffect, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { useIsMutating } from '@tanstack/react-query';
@@ -12,6 +12,8 @@ import { FIELD_TYPES, FieldInput } from './FieldInput';
 import { localDay, longDate, shortDate } from './dates';
 import { AssigneeField, DateField, PriorityField, StatusField, TagField } from './fields';
 import { ListPicker } from './ListPicker';
+import { trf, tr } from './i18n';
+import { showToast } from './toast';
 import { useLive, usePlace } from './live';
 import { EditingNote, Viewers } from './Presence';
 import { openLightbox } from './Lightbox';
@@ -51,6 +53,9 @@ export function TaskModal({ id, close, hold }: { id: number; close: () => void; 
           <span className="muted">{space.name} /</span><ListChecks size={15} /><b>{(home ?? list)?.name}</b>
           <span className="grow" />
           <Viewers taskId={id} />
+          {task && home && (
+            <button className="tool" aria-label={tr('copyLink')} title={tr('copyLink')} onClick={() => void copyText(`${location.origin}/l/${home.code}/${view}?task=${task.code}`, tr('linkCopied'))}><Link2 size={16} /></button>
+          )}
           {task && !task.parentId && (
             <ListPicker className="tool" current={task.listId} button={<FolderInput size={16} />} pick={(listId) => send.mutate(['PATCH', `tasks/${id}/list`, { listId }])} />
           )}
@@ -75,6 +80,22 @@ export function TaskModal({ id, close, hold }: { id: number; close: () => void; 
   );
 }
 
+/** 글을 클립보드에 복사한다. http 주소처럼 클립보드 API가 막힌 곳은 임시 입력칸으로 대신한다. */
+async function copyText(text: string, message: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const box = Object.assign(document.createElement('textarea'), { value: text });
+    document.body.append(box);
+    box.select();
+    document.execCommand('copy');
+    box.remove();
+  }
+  showToast(message);
+}
+
+const copyId = (code: string) => copyText(code, trf('idCopied', code));
+
 const blurOnEnter = (e: KeyboardEvent<HTMLElement>) => {
   if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.blur(); }
 };
@@ -91,6 +112,7 @@ function Detail({ task, change }: { task: TaskDetail; change: (patch: Patch, bas
         {parent
           ? <button className="chip" onClick={() => openTask(parent.id)}>Subtask of {parent.title}</button>
           : <span className="chip"><CircleDot size={14} /> Task</span>}
+        <button className="tool" aria-label={tr('copyId')} title={tr('copyId')} onClick={() => void copyId(task.code)}><IdCard size={16} /></button>
         {task.archived && <span className="chip"><Archive size={14} /> Archived</span>}
       </div>
       <Title text={task.title} save={(title, base) => change({ title }, { title: base })} />

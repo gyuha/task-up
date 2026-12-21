@@ -48,7 +48,7 @@ async function req(method, apiPath, body) {
   return text ? JSON.parse(text) : null;
 }
 
-/** 숫자 id나 5자리 코드로 태스크를 읽는다. 이후 호출은 숫자 id를 쓴다. */
+/** 숫자 id나 5~6자리 코드로 태스크를 읽는다. 이후 호출은 숫자 id를 쓴다. */
 const getTask = (key) => req('GET', `tasks/${encodeURIComponent(key)}`);
 
 /** 태스크가 속한 Space(상태 목록 포함). */

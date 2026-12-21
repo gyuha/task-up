@@ -1,6 +1,6 @@
 ---
 name: task-run
-description: Task Up 태스크 ID(숫자 id 또는 5자리 코드)를 받아 그 태스크를 처리한다. 시작하면 상태를 "진행중"으로 바꾸고, 추가 질문이 필요하면 댓글로 묻고 "질문대기"로 바꾼 뒤 멈추며, 이해가 되면 구현하고 끝나면 "테스트"로 바꾼다. Use when the user says "task-run <ID>", "태스크 처리해줘", "이 태스크 진행해", or gives a Task Up task ID/URL to work on.
+description: Task Up 태스크 ID(숫자 id 또는 5~6자리 코드)를 받아 그 태스크를 처리한다. 시작하면 상태를 "진행중"으로 바꾸고, 추가 질문이 필요하면 댓글로 묻고 "질문대기"로 바꾼 뒤 멈추며, 이해가 되면 구현하고 끝나면 "테스트"로 바꾼다. Use when the user says "task-run <ID>", "태스크 처리해줘", "이 태스크 진행해", or gives a Task Up task ID/URL to work on.
 ---
 
 # task-run
@@ -13,7 +13,7 @@ TASKUP="node skills/task-up/scripts/taskup.mjs"
 
 ## 입력
 
-태스크 ID. 숫자 id(`42`), 5자리 코드(`60p9e`), 또는 `?task=60p9e`가 붙은 주소 모두 된다. 주소면 `task=` 뒤 코드만 쓴다. ID가 없으면 사용자에게 묻는다.
+태스크 ID. 숫자 id(`42`), 5~6자리 코드(`60p9e2`), 또는 `?task=60p9e`가 붙은 주소 모두 된다. 주소면 `task=` 뒤 코드만 쓴다. ID가 없으면 사용자에게 묻는다.
 
 ## 상태 이름 규약
 

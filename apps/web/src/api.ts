@@ -40,7 +40,7 @@ export type Base = Partial<Pick<Patch, 'title' | 'description' | 'assigneeIds' |
 export type Conflict = { id: number; field: 'title' | 'description'; mine: string; theirs: string };
 export type Task = TaskFields & {
   id: number;
-  /** 주소에 쓰는 5자리 코드 */
+  /** 주소에 쓰는 6자리 코드 */
   code: string;
   listId: number;
   parentId: number | null;

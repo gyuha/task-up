@@ -39,7 +39,7 @@ lint 도구는 없다. e2e는 임시 `DATA_DIR`로 api(4311)·web(5311)을 새�
 - **동시 편집.** 제목·설명은 낙관적 잠금처럼 충돌하면 사용자에게 묻고(`ConflictDialog`), 담당자·태그는 각자 더하고 뺀 것을 합치며(`mergeIds`), 상태·우선순위·날짜는 마지막 저장이 이긴다.
 - **권한은 두 층.** 사용자 역할(`admin`/`member`)과 Space 멤버 역할(`admin`/`editor`/`viewer`). 서버 검사는 `AccessService.guard(user, 'space', id, 최소역할)`로 하고, 워크스페이스 관리자는 모든 Space의 관리자다. 마지막 Space 관리자 강등·제거는 서버가 막는다. 새 엔드포인트는 반드시 `guard`를 거친다.
 - **사용자 상태** `pending`/`active`/`disabled`/`deleted`. `deleted`는 소프트 삭제라 행은 남지만 목록·멤버·로그인에서 빠진다(`auth.members()`가 거른다). 이메일은 유니크로 남는다.
-- **주소는 5자리 코드**(`/l/<list>/board?task=<code>`). 코드는 `CodeSubscriber`가 만들 때 채운다. 예전 숫자 id 주소도 열려야 한다.
+- **주소는 6자리 코드**(`/l/<list>/board?task=<code>`). 코드는 `CodeSubscriber`가 만들 때 채운다. 예전에 만든 5자리 코드와 숫자 id 주소도 열려야 한다.
 - **Docs**(`apps/web/src/docs`, `docs.ts`)는 offidia 기능을 다시 만든 독립 영역이다. 자체 스타일(`offidia.css`)과 i18n(`docs/i18n.ts`)을 쓴다.
 - **i18n.** 사이트 문구는 `i18n.tsx`의 `SITE_DICT`(ko/en 두 사전)에 같은 키로 넣는다. 컴포넌트는 `useI18n().t(key)`, React 밖은 `tr(key)`, `{name}` 치환은 `trf(key, name)`. 화면에 영어를 하드코딩하지 말 것. 영어 값은 e2e가 aria-label·텍스트로 직접 쓰므로 바꾸면 e2e가 깨진다.
 - 스타일은 `apps/web/src/styles.css` 한 파일(전역 클래스)이다. 같은 클래스 이름이 파일 뒤쪽에서 다시 정의돼 덮어쓰는 일이 있었으니(`.field-label`) 추가 전에 `grep`한다.

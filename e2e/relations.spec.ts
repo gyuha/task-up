@@ -17,7 +17,7 @@ test('다른 리스트의 태스크까지 종속으로 잇고, 끝나면 막힘�
   await expect(page.locator('.row').getByRole('img', { name: 'Blocked' })).toHaveCount(1);
 
   await region(page, 'Waiting on').getByText(`점검 ${run}`).click();
-  await expect(page).toHaveURL(new RegExp(`/l/${second.code}/list\\?task=[a-z0-9]{5}$`));
+  await expect(page).toHaveURL(new RegExp(`/l/${second.code}/list\\?task=[a-z0-9]{6}$`));
   await expect(modal(page, `점검 ${run}`)).toBeVisible();
   await expect(region(page, 'Blocking')).toContainText('배포');
   // 반대 방향으로 이으면 순환이므로 거부하고 이유를 알린다.

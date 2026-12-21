@@ -220,7 +220,7 @@ test('@로 사람과 태스크를 연결하고, 태스크 링크를 누르면 �
   await expect(ed.locator('.mention-task')).toHaveText('연결될 태스크');
   await ed.locator('.mention-task').click();
   await expect(page.getByLabel('Task title')).toHaveValue('연결될 태스크');
-  await expect(page).toHaveURL(/task=[a-z0-9]{5}$/);
+  await expect(page).toHaveURL(/task=[a-z0-9]{6}$/);
 });
 
 test('자소·초성으로 목록, 전역 검색, @ 멘션을 찾는다', async ({ page }) => {
@@ -478,13 +478,13 @@ test('글을 고르면 목록·글 종류·색·서식·정렬·링크·더보�
   await expect(page.getByRole('button', { name: 'Send comment' })).toBeEnabled();
 });
 
-test('주소에는 5자리 영문자·숫자 코드를 쓰고, 그 주소로 다시 열린다', async ({ page }) => {
+test('주소에는 6자리 영문자·숫자 코드를 쓰고, 그 주소로 다시 열린다', async ({ page }) => {
   const { space, created } = await openList(page, 'list', [{ title: '주소 확인' }, { title: '다른 일' }]);
   const code = space.lists[0].code as string;
-  expect(code).toMatch(/^(?=.*[a-z])[a-z0-9]{5}$/);
+  expect(code).toMatch(/^(?=.*[a-z])[a-z0-9]{6}$/);
   await expect(page).toHaveURL(new RegExp(`/l/${code}/list$`));
   await page.getByText('주소 확인').click();
-  await expect(page).toHaveURL(new RegExp(`/l/${code}/list\\?task=[a-z0-9]{5}$`));
+  await expect(page).toHaveURL(new RegExp(`/l/${code}/list\\?task=[a-z0-9]{6}$`));
   const taskCode = new URL(page.url()).searchParams.get('task')!;
   expect(taskCode).not.toMatch(/^\d+$/);
 
@@ -499,13 +499,13 @@ test('주소에는 5자리 영문자·숫자 코드를 쓰고, 그 주소로 다
   await page.getByRole('link', { name: 'Board' }).click();
   await expect(page).toHaveURL(new RegExp(`/l/${code}/board$`));
   await expect(page.locator(`.side-list a[href="/l/${code}/board"]`)).toHaveCount(1);
-  await expect(page.locator('.side-list a[href*="/l/"]').evaluateAll((els) => els.every((el) => /^\/l\/[a-z0-9]{5}\/board$/.test(el.getAttribute('href')!)))).resolves.toBe(true);
+  await expect(page.locator('.side-list a[href*="/l/"]').evaluateAll((els) => els.every((el) => /^\/l\/[a-z0-9]{6}\/board$/.test(el.getAttribute('href')!)))).resolves.toBe(true);
 
   // 예전 숫자 주소와 존재하지 않는 코드
   await page.goto(`/l/${space.lists[0].id}/list`);
   await expect(page.locator('.row .title')).toHaveText(['주소 확인', '다른 일']);
   await page.goto('/l/zzzzz/list');
-  await expect(page).toHaveURL(new RegExp('/l/[a-z0-9]{5}/list$')); // 없는 리스트는 첫 리스트로 보낸다.
+  await expect(page).toHaveURL(new RegExp('/l/[a-z0-9]{6}/list$')); // 없는 리스트는 첫 리스트로 보낸다.
   void created;
 });
 

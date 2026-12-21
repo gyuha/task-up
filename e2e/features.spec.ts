@@ -156,3 +156,25 @@ test('보기 전용 멤버는 만들기·설정 버튼이 없고, 관리자는 �
   await expect.poll(async () => (await (await page.request.get('/api/spaces')).json()).find((s: any) => s.id === space.id).members.find((m: any) => m.userId === otherId).role).toBe('editor');
   await other.context().close();
 });
+
+test('태스크 상세에서 ID(주소 코드)를 클립보드에 복사한다', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const { created } = await openList(page, 'list', [{ title: 'ID 복사 작업' }]);
+  await page.getByText('ID 복사 작업').click();
+  await page.getByRole('button', { name: 'Copy ID' }).click();
+  await expect(page.getByText(`Copied ID: ${created[0].code}`)).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(created[0].code);
+});
+
+test('태스크 상세에서 태스크 링크를 클립보드에 복사한다', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const { created } = await openList(page, 'board', [{ title: '링크 복사 작업' }]);
+  await page.getByText('링크 복사 작업').click();
+  await page.getByRole('button', { name: 'Copy link' }).click();
+  await expect(page.getByText('Copied task link')).toBeVisible();
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  expect(link).toBe(`${new URL(page.url()).origin}${new URL(page.url()).pathname}?task=${created[0].code}`);
+  // 복사한 링크를 새로 열면 같은 태스크 상세가 열린다.
+  await page.goto(link);
+  await expect(page.getByRole('dialog', { name: '링크 복사 작업' })).toBeVisible();
+});

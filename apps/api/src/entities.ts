@@ -12,10 +12,10 @@ export type FieldType = (typeof FIELD_TYPES)[number];
 export type FieldOption = { id: number; name: string; color: string };
 
 const CODE_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789';
-/** 주소에 쓰는 5자리 영문자·숫자 코드. 숫자 id와 섞이지 않게 영문자를 하나 이상 넣는다. */
+/** 주소에 쓰는 6자리 영문자·숫자 코드(예전에 만든 5자리 코드도 그대로 쓴다). 숫자 id와 섞이지 않게 영문자를 하나 이상 넣는다. */
 export function newCode() {
   for (;;) {
-    const code = Array.from({ length: 5 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
+    const code = Array.from({ length: 6 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
     if (/[a-z]/.test(code)) return code;
   }
 }
@@ -117,7 +117,7 @@ export class TaskList {
   @ManyToOne(() => Space, (s) => s.lists, { onDelete: 'CASCADE' }) space: Relation<Space>;
   @Column() name: string;
   /** 주소(URL)에 쓰는 코드. 만들 때 CodeSubscriber가 채운다. */
-  @Column('varchar', { length: 5, nullable: true, unique: true }) code: string | null;
+  @Column('varchar', { length: 6, nullable: true, unique: true }) code: string | null;
 }
 
 @Entity()
@@ -155,7 +155,7 @@ export class FieldValue {
 @Entity()
 export class Task {
   @PrimaryGeneratedColumn() id: number;
-  @Column('varchar', { length: 5, nullable: true, unique: true }) code: string | null;
+  @Column('varchar', { length: 6, nullable: true, unique: true }) code: string | null;
   @Column() listId: number;
   @ManyToOne(() => TaskList, { onDelete: 'CASCADE' }) list: Relation<TaskList>;
   @Column('integer', { nullable: true }) parentId: number | null;

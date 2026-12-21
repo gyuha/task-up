@@ -33,13 +33,13 @@ node scripts/taskup.mjs whoami
 # List all spaces and their lists
 node scripts/taskup.mjs spaces
 
-# List tasks in a list (by list id or 5-char code)
+# List tasks in a list (by list id or 5-6 char code)
 node scripts/taskup.mjs tasks <listId>
 
 # Create a task in a list
 node scripts/taskup.mjs create-task <listId> --title "Ship v1" --desc "Details..."
 
-# Task detail (id or 5-char code), including comments, activity, and the Space's statuses
+# Task detail (id or 5-6 char code), including comments, activity, and the Space's statuses
 node scripts/taskup.mjs task <id|code>
 
 # Add a comment
