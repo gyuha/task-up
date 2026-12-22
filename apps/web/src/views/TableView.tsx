@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
-import { AlignLeft, Paperclip } from 'lucide-react';
+import { AlignLeft, IdCard, Paperclip } from 'lucide-react';
 import { useList } from '../context';
+import { copyTaskId } from '../clipboard';
 import { useI18n } from '../i18n';
 import { BlockedIcon } from '../Dependencies';
 import { FieldInput } from '../FieldInput';
@@ -25,6 +26,7 @@ export function TableView() {
               <StatusIcon status={statusOf(t.statusId)} statuses={space.statuses} />
               <BlockedIcon task={t} />
               <span className="ellipsis">{t.title}</span>
+              <button className="tool on-hover copy-id" aria-label={tr('copyId')} title={tr('copyId')} onClick={(e) => { e.stopPropagation(); void copyTaskId(t); }}><IdCard size={13} /></button>
               {t.hasDescription && <AlignLeft size={13} className="muted" />}
               {t.attachmentCount > 0 && <Paperclip size={13} className="muted" />}
             </div>

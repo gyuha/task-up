@@ -858,3 +858,15 @@ tr:hover .db-handle { opacity: 1; }
 .member-row { display: flex; align-items: center; gap: 8px; }
 .member-row .person { flex: 1; min-width: 0; }
 .member-row select.input { flex: none; width: 110px; padding: 4px 6px; }
+
+/* 태스크 ID(POT-123): 목록·표·보드·종속 목록에서 제목 앞에 작게 보이고, 상세 창에서는 누르면 복사한다 */
+.task-key { flex: none; color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; margin-right: 4px; }
+/* 제목 뒤의 ID 복사 버튼: 마우스를 올렸을 때만 보인다 */
+.copy-id { flex: none; margin-left: 2px; color: var(--text-3); }
+.card .copy-id { position: absolute; top: 5px; right: 30px; margin: 0; }
+.card:hover .copy-id, .card:focus-within .copy-id { opacity: 1; }
+.chip.task-id { gap: 4px; font-variant-numeric: tabular-nums; cursor: pointer; }
+.prefix-field { display: flex; align-items: center; gap: 8px; }
+.prefix-field .input { width: 120px; text-transform: uppercase; letter-spacing: 1px; }
+.prefix-preview { color: var(--text-3); font-size: 13px; }
+.prefix-badge { padding: 1px 8px; border-radius: 6px; background: var(--hover); color: var(--text-2); font-size: 12px; font-variant-numeric: tabular-nums; }

@@ -5,7 +5,7 @@ import {
 import { useRef, useState } from 'react';
 import { Navigate, NavLink, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, ApiError, type Scope, type TaskDetail, useSend, useSpaceTasks, useSpaces, useTaskMutations, useTasks, useUsers, type User } from './api';
+import { api, ApiError, taskRef, type Scope, type TaskDetail, useSend, useSpaceTasks, useSpaces, useTaskMutations, useTasks, useUsers, type User } from './api';
 import { ListCtx } from './context';
 import { CreateTaskDialog } from './CreateTask';
 import { ConflictDialog } from './ConflictDialog';
@@ -34,6 +34,9 @@ const VIEWS = {
   gantt: { label: 'Gantt', icon: ChartGantt, color: '#e5484d', component: GanttView },
   timeline: { label: 'Timeline', icon: SquareChartGantt, color: '#f76b15', component: TimelineView },
 };
+
+/** 주소의 태스크 ID(POT-123 또는 예전 6자리 코드)가 이 태스크를 가리키는가. ID는 대소문자를 가리지 않는다. */
+const matchesRef = (task: { key: string | null; code: string }, ref: string) => task.code === ref || task.key?.toUpperCase() === ref.toUpperCase();
 
 /** 주소의 리스트는 6자리 코드다(예전 숫자 id 주소도 열린다). */
 export function ListPage({ me }: { me: User }) {
@@ -73,7 +76,7 @@ function ListContent({ me, scope }: { me: User; scope: Scope }) {
   const byCode = useQuery({
     queryKey: ['task-by-code', taskParam],
     queryFn: () => api<TaskDetail>('GET', `tasks/${taskParam}`),
-    enabled: Boolean(taskParam) && !/^\d+$/.test(taskParam!) && opened.current.param !== taskParam && !tasks.data?.some((t) => t.code === taskParam),
+    enabled: Boolean(taskParam) && !/^\d+$/.test(taskParam!) && opened.current.param !== taskParam && !tasks.data?.some((t) => matchesRef(t, taskParam!)),
   });
   const send = useSend();
   const { update, move, conflict, clearConflict } = useTaskMutations(scope);
@@ -108,15 +111,16 @@ function ListContent({ me, scope }: { me: User; scope: Scope }) {
   const setTask = (id: number | null) => {
     const put = (code: string | null) => setParams((p) => { code === null ? p.delete('task') : p.set('task', code); return p; });
     if (id === null) return put(null);
-    const known = tasks.data.find((t) => t.id === id)?.code ?? client.getQueryData<TaskDetail>(['task', id])?.code;
+    const found = tasks.data.find((t) => t.id === id) ?? client.getQueryData<TaskDetail>(['task', id]);
+    const known = found && taskRef(found);
     if (known) return put(known);
-    void api<TaskDetail>('GET', `tasks/${id}`).then((t) => put(t.code), () => {});
+    void api<TaskDetail>('GET', `tasks/${id}`).then((t) => put(taskRef(t)), () => {});
   };
   const filterCount = filters.rules.filter(isActive).length;
   const isMine = (r: (typeof filters.rules)[number]) => r.field === 'assignee' && r.op === 'is' && r.values.length === 1 && r.values[0] === me.id;
   const onlyMe = filters.rules.some(isMine);
   // 한 번 찾은 id는 주소가 그대로인 동안 붙들어, 태스크가 지워져도 "없어졌다" 안내가 남게 한다.
-  const found = taskParam ? (/^\d+$/.test(taskParam) ? Number(taskParam) : tasks.data.find((t) => t.code === taskParam)?.id ?? byCode.data?.id ?? null) : null;
+  const found = taskParam ? (/^\d+$/.test(taskParam) ? Number(taskParam) : tasks.data.find((t) => matchesRef(t, taskParam))?.id ?? byCode.data?.id ?? null) : null;
   if (found !== null) opened.current = { param: taskParam, id: found };
   const openId = opened.current.param === taskParam ? opened.current.id : null;
   const View = active.component;

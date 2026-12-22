@@ -162,7 +162,7 @@ test('태스크 상세에서 ID(주소 코드)를 클립보드에 복사한다',
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const { created } = await openList(page, 'list', [{ title: 'ID 복사 작업' }]);
   await page.getByText('ID 복사 작업').click();
-  await page.getByRole('button', { name: 'Copy ID' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Copy ID' }).click();
   await expect(page.getByText(`Copied ID: ${created[0].code}`)).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(created[0].code);
 });
@@ -171,7 +171,7 @@ test('태스크 상세에서 태스크 링크를 클립보드에 복사한다', 
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const { created } = await openList(page, 'board', [{ title: '링크 복사 작업' }]);
   await page.getByText('링크 복사 작업').click();
-  await page.getByRole('button', { name: 'Copy link' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Copy link' }).click();
   await expect(page.getByText('Copied task link')).toBeVisible();
   const link = await page.evaluate(() => navigator.clipboard.readText());
   expect(link).toBe(`${new URL(page.url()).origin}${new URL(page.url()).pathname}?task=${created[0].code}`);
@@ -279,4 +279,82 @@ test.describe('한국어 화면', () => {
     await page.getByRole('button', { name: '진행중', exact: true }).click();
     await expect(feed.getByText(/상태를 .*할일.*에서 .*진행중.*\(으\)로 바꿨습니다/)).toBeVisible();
   });
+});
+
+test('Space를 만들 때 대문자 접두어를 정하면 태스크 ID가 POT-1, POT-2…로 매겨지고, 접두어는 바꿀 수 없다', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const { post } = await openList(page, 'list');
+  await page.getByRole('button', { name: 'New Space' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'New Space' });
+  await dialog.getByLabel('Name', { exact: true }).fill('Point Of Tea');
+  const prefix = dialog.getByLabel('ID prefix');
+  await expect(prefix).toHaveValue('POT'); // 이름에서 제안한다.
+  await prefix.fill('pt1x'); // 소문자·숫자는 대문자 영문만 남는다.
+  await expect(prefix).toHaveValue('PTX');
+  await expect(dialog.getByText('Next task ID: PTX-1')).toBeVisible();
+  await prefix.fill('P');
+  await expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled(); // 2자 이상
+  await prefix.fill('pot');
+  await expect(prefix).toHaveValue('POT');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toHaveCount(0);
+  const space = (await (await page.request.get('/api/spaces')).json()).find((s: any) => s.name === 'Point Of Tea');
+  expect(space.prefix).toBe('POT');
+  // 같은 접두어는 다른 Space가 쓸 수 없다.
+  await page.getByRole('button', { name: 'New Space' }).first().click();
+  await dialog.getByLabel('Name', { exact: true }).fill('Another');
+  await dialog.getByLabel('ID prefix').fill('POT');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog.getByRole('alert')).toHaveText('This prefix is already used by another Space.');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  // 태스크 ID가 목록에 보이고, 상세에서 누르면 복사된다. 주소에도 ID를 쓴다.
+  const list = space.lists[0];
+  await post(`lists/${list.id}/tasks`, { title: '첫 태스크' });
+  await post(`lists/${list.id}/tasks`, { title: '둘째 태스크' });
+  await page.goto(`/l/${list.code}/list`);
+  // 목록에는 ID를 글로 보이지 않고, 제목 뒤의 버튼으로 복사한다.
+  await expect(page.locator('.task-key')).toHaveCount(0);
+  await page.locator('[data-task="첫 태스크"]').hover();
+  await page.locator('[data-task="첫 태스크"] .copy-id').click();
+  await expect(page.getByText('Copied ID: POT-1')).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('POT-1');
+  // 표와 보드에서도 같은 복사 버튼이 있다.
+  for (const view of ['table', 'board']) {
+    await page.goto(`/l/${list.code}/${view}`);
+    await expect(page.locator('.task-key')).toHaveCount(0);
+    const target = page.locator('[data-task="둘째 태스크"]');
+    await target.hover();
+    await target.locator('.copy-id').click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('POT-2');
+  }
+  await page.goto(`/l/${list.code}/list`);
+  await page.getByText('둘째 태스크').click();
+  await expect(page).toHaveURL(new RegExp(`/l/${list.code}/list\\?task=POT-2$`));
+  await page.getByRole('dialog').getByRole('button', { name: 'Copy ID' }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('POT-2');
+  await page.getByRole('dialog').getByRole('button', { name: 'Copy link' }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${new URL(page.url()).origin}/l/${list.code}/list?task=POT-2`);
+  // 소문자로 열어도 같은 태스크가 열린다.
+  await page.goto(`/l/${list.code}/list?task=pot-1`);
+  await expect(page.getByRole('dialog', { name: '첫 태스크' })).toBeVisible();
+  // 접두어는 바꿀 수 없다: 설정에는 값만 보이고 입력칸이 없다.
+  await page.goto('/settings/spaces');
+  const card = page.getByRole('region', { name: 'Point Of Tea' });
+  await expect(card.getByLabel('ID prefix')).toHaveText('POT');
+  await expect(card.getByRole('button', { name: /Set the ID prefix/ })).toHaveCount(0);
+});
+
+test('접두어가 없던 Space는 설정에서 한 번 정하면 있던 태스크가 만든 순서대로 번호를 받는다', async ({ page }) => {
+  const { space, listId, post } = await openList(page, 'list', [{ title: '옛 태스크 하나' }, { title: '옛 태스크 둘' }]);
+  expect(space.prefix).toBeNull();
+  await page.goto('/settings/spaces');
+  const card = page.getByRole('region', { name: space.name });
+  const field = card.getByLabel('ID prefix', { exact: true });
+  await field.fill('old');
+  page.once('dialog', (d) => void d.accept()); // 한 번 정하면 바꿀 수 없다는 확인
+  await card.getByRole('button', { name: `Set the ID prefix of ${space.name}` }).click();
+  await expect(card.getByLabel('ID prefix', { exact: true })).toHaveText('OLD');
+  const tasks = await (await page.request.get(`/api/lists/${listId}/tasks`)).json();
+  expect(tasks.map((t: any) => t.key)).toEqual(['OLD-1', 'OLD-2']);
+  expect((await post(`lists/${listId}/tasks`, { title: '새 태스크' })).key).toBe('OLD-3');
 });

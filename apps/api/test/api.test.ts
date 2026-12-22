@@ -689,3 +689,83 @@ describe('Space별 접근 권한', () => {
     await alice.delete(`/api/spaces/${mine.id}`).expect(204);
   });
 });
+
+describe('Space 접두어와 태스크 ID', () => {
+  const makeSpace = (body: object) => alice.post('/api/spaces').send(body);
+  const listsOf = async (id: number) => (await alice.get('/api/spaces')).body.find((s: any) => s.id === id).lists;
+
+  it('접두어는 대문자 2~6자만 되고, 다른 Space와 겹치면 안 된다', async () => {
+    for (const prefix of ['p', 'po', 'POt', 'P', 'TOOLONGX', 'P1T', 'PO-T', '']) await makeSpace({ name: 'x', prefix }).expect(400);
+    const ok = (await makeSpace({ name: 'Pot', prefix: 'POT' }).expect(201)).body;
+    expect(ok.prefix).toBe('POT');
+    await makeSpace({ name: 'Dup', prefix: 'POT' }).expect(409);
+    await alice.delete(`/api/spaces/${ok.id}`).expect(204);
+  });
+
+  it('태스크는 접두어-번호(POT-1, POT-2…)로 만들어지고, 리스트·하위 태스크와 상관없이 번호가 이어진다', async () => {
+    const sp = (await makeSpace({ name: 'Serial', prefix: 'SER' }).expect(201)).body;
+    const [first] = await listsOf(sp.id);
+    const second = (await alice.post(`/api/spaces/${sp.id}/lists`).send({ name: 'Two' }).expect(201)).body;
+    const add = async (listId: number, body: object) => (await alice.post(`/api/lists/${listId}/tasks`).send(body).expect(201)).body;
+    const a = await add(first.id, { title: 'a' });
+    const b = await add(second.id, { title: 'b' });
+    const sub = await add(first.id, { title: 'sub', parentId: a.id });
+    expect([a.key, b.key, sub.key]).toEqual(['SER-1', 'SER-2', 'SER-3']);
+    // 지워도 번호는 다시 쓰지 않는다.
+    await alice.delete(`/api/tasks/${sub.id}`).expect(204);
+    expect((await add(first.id, { title: 'c' })).key).toBe('SER-4');
+    // ID로 열린다(소문자도 된다). 목록에도 key가 들어 있다.
+    expect((await alice.get('/api/tasks/SER-2').expect(200)).body.id).toBe(b.id);
+    expect((await alice.get('/api/tasks/ser-2').expect(200)).body.id).toBe(b.id);
+    await alice.get('/api/tasks/SER-99').expect(404);
+    expect((await alice.get(`/api/lists/${first.id}/tasks`)).body.map((t: any) => t.key)).toEqual(['SER-1', 'SER-4']);
+    // 검색은 ID로도 찾는다.
+    expect((await alice.get('/api/tasks?q=ser-2')).body.map((t: any) => t.title)).toEqual(['b']);
+    await alice.delete(`/api/spaces/${sp.id}`).expect(204);
+  });
+
+  it('접두어는 만든 뒤 바꿀 수 없다', async () => {
+    const sp = (await makeSpace({ name: 'Fixed', prefix: 'FIX' }).expect(201)).body;
+    await alice.patch(`/api/spaces/${sp.id}`).send({ prefix: 'NEW' }).expect(400);
+    await alice.patch(`/api/spaces/${sp.id}`).send({ name: 'Renamed' }).expect(204);
+    await alice.post(`/api/spaces/${sp.id}/prefix`).send({ prefix: 'NEW' }).expect(409);
+    expect((await spacesBody(sp.id)).prefix).toBe('FIX');
+    await alice.delete(`/api/spaces/${sp.id}`).expect(204);
+  });
+
+  const spacesBody = async (id: number) => (await alice.get('/api/spaces')).body.find((s: any) => s.id === id);
+
+  it('접두어가 없던 Space는 한 번 정할 수 있고, 있던 태스크는 만든 순서대로 번호를 받는다', async () => {
+    const sp = (await makeSpace({ name: 'Legacy' }).expect(201)).body;
+    const [list] = await listsOf(sp.id);
+    const t1 = (await alice.post(`/api/lists/${list.id}/tasks`).send({ title: 'old 1' }).expect(201)).body;
+    const t2 = (await alice.post(`/api/lists/${list.id}/tasks`).send({ title: 'old 2' }).expect(201)).body;
+    expect([t1.key, t2.key]).toEqual([null, null]);
+    await bob.post(`/api/spaces/${sp.id}/prefix`).send({ prefix: 'OLD' }).expect(404); // 멤버가 아니면 보이지도 않는다
+    await alice.post(`/api/spaces/${sp.id}/prefix`).send({ prefix: 'old' }).expect(400);
+    await alice.post(`/api/spaces/${sp.id}/prefix`).send({ prefix: 'OLD' }).expect(204);
+    expect((await alice.get(`/api/tasks/${t1.id}`)).body.key).toBe('OLD-1');
+    expect((await alice.get(`/api/tasks/${t2.id}`)).body.key).toBe('OLD-2');
+    const t3 = (await alice.post(`/api/lists/${list.id}/tasks`).send({ title: 'new' }).expect(201)).body;
+    expect(t3.key).toBe('OLD-3');
+    await alice.post(`/api/spaces/${sp.id}/prefix`).send({ prefix: 'ANY' }).expect(409);
+    await alice.delete(`/api/spaces/${sp.id}`).expect(204);
+  });
+
+  it('다른 Space로 옮기면 그 Space의 새 ID를 받고, 예전 ID로도 계속 열린다', async () => {
+    const [from, to] = [(await makeSpace({ name: 'From', prefix: 'FRM' }).expect(201)).body, (await makeSpace({ name: 'To', prefix: 'TOO' }).expect(201)).body];
+    const [fromList] = await listsOf(from.id);
+    const [toList] = await listsOf(to.id);
+    const moved = (await alice.post(`/api/lists/${fromList.id}/tasks`).send({ title: 'mover' }).expect(201)).body;
+    expect(moved.key).toBe('FRM-1');
+    await alice.patch(`/api/tasks/${moved.id}/list`).send({ listId: toList.id }).expect(204);
+    expect((await alice.get(`/api/tasks/${moved.id}`)).body.key).toBe('TOO-1');
+    expect((await alice.get('/api/tasks/FRM-1').expect(200)).body.id).toBe(moved.id); // 예전 ID
+    expect((await alice.get('/api/tasks/TOO-1').expect(200)).body.id).toBe(moved.id);
+    // 같은 Space 안에서 옮기면 ID는 그대로다.
+    const other = (await alice.post(`/api/spaces/${to.id}/lists`).send({ name: 'Other' }).expect(201)).body;
+    await alice.patch(`/api/tasks/${moved.id}/list`).send({ listId: other.id }).expect(204);
+    expect((await alice.get(`/api/tasks/${moved.id}`)).body.key).toBe('TOO-1');
+    for (const id of [from.id, to.id]) await alice.delete(`/api/spaces/${id}`).expect(204);
+  });
+});

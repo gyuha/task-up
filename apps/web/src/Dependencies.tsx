@@ -33,7 +33,7 @@ function TaskSearch({ exclude, pick }: { exclude: number[]; pick: (id: number) =
       <div className="task-results">
         {found?.map((t) => (
           <MenuItem key={t.id} onClick={() => pick(t.id)}>
-            <LinkStatus link={t} /><span className="grow ellipsis">{t.title}</span><span className="muted">{lists.find((l) => l.id === t.listId)?.name}</span>
+            <LinkStatus link={t} />{t.key && <span className="task-key">{t.key}</span>}<span className="grow ellipsis">{t.title}</span><span className="muted">{lists.find((l) => l.id === t.listId)?.name}</span>
           </MenuItem>
         ))}
         {found?.length === 0 && <p className="muted">{tr('tm_noMatching')}</p>}
@@ -53,7 +53,7 @@ export function Dependencies({ task }: { task: TaskDetail }) {
       <h4>{label}</h4>
       {links.map((t) => (
         <div key={t.id} className="line" onClick={() => openTask(t.id)}>
-          <LinkStatus link={t} /><span className="grow ellipsis">{t.title}</span>
+          <LinkStatus link={t} />{t.key && <span className="task-key">{t.key}</span>}<span className="grow ellipsis">{t.title}</span>
           <button className="tool on-hover" aria-label={trf('tm_unlink', t.title)} onClick={(e) => { e.stopPropagation(); unlink(t.id); }}><X size={14} /></button>
         </div>
       ))}

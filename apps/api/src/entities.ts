@@ -80,6 +80,10 @@ export class Space {
   @Column() color: string;
   /** lucide 아이콘 이름. 빈 문자열이면 이름의 첫 글자를 보여 준다. */
   @Column({ default: '' }) icon: string;
+  /** 태스크 ID의 접두어(대문자, 예: POT). 정하면 바꿀 수 없다. 접두어가 생기기 전의 Space는 null이다. */
+  @Column('varchar', { length: 6, nullable: true, unique: true }) prefix: string | null;
+  /** 이 Space에서 마지막으로 매긴 태스크 번호. 지워도 줄지 않아 번호가 겹치지 않는다. */
+  @Column('integer', { default: 0 }) taskSeq: number;
   @OneToMany(() => SpaceMember, (m) => m.space) members: Relation<SpaceMember[]>;
   @OneToMany(() => Status, (s) => s.space) statuses: Relation<Status[]>;
   @OneToMany(() => TaskList, (l) => l.space) lists: Relation<TaskList[]>;
@@ -152,10 +156,20 @@ export class FieldValue {
   @Column('text') value: string;
 }
 
+/** 다른 Space로 옮기기 전에 쓰던 ID. 예전 ID로도 같은 태스크가 열리게 한다. */
+@Entity()
+export class TaskKeyAlias {
+  @PrimaryColumn('varchar', { length: 20 }) key: string;
+  @Column() taskId: number;
+  @ManyToOne(() => Task, { onDelete: 'CASCADE' }) task: Relation<Task>;
+}
+
 @Entity()
 export class Task {
   @PrimaryGeneratedColumn() id: number;
   @Column('varchar', { length: 6, nullable: true, unique: true }) code: string | null;
+  /** 사람이 주고받는 ID(예: POT-123). Space 접두어와 번호로 이루어진다. 접두어가 없는 Space의 태스크는 null이다. */
+  @Column('varchar', { length: 20, nullable: true, unique: true }) key: string | null;
   @Column() listId: number;
   @ManyToOne(() => TaskList, { onDelete: 'CASCADE' }) list: Relation<TaskList>;
   @Column('integer', { nullable: true }) parentId: number | null;
@@ -254,5 +268,5 @@ export class CodeSubscriber implements EntitySubscriberInterface {
 }
 
 export const entities = [
-  User, Setting, OffidiaDoc, Session, ApiKey, Space, SpaceMember, Status, TaskList, Tag, CustomField, FieldValue, Task, Dependency, ChecklistItem, Comment, Activity, Attachment,
+  User, Setting, OffidiaDoc, Session, ApiKey, Space, SpaceMember, Status, TaskList, Tag, CustomField, FieldValue, Task, TaskKeyAlias, Dependency, ChecklistItem, Comment, Activity, Attachment,
 ];

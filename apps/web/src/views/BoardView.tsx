@@ -1,9 +1,10 @@
-import { AlignLeft, Archive, Calendar, CheckCheck, ChevronLeft, CircleDashed, CircleUserRound, Ellipsis, Flag, PanelLeftClose, Paperclip, Pencil, Plus, Tag, X } from 'lucide-react';
+import { AlignLeft, Archive, Calendar, CheckCheck, ChevronLeft, CircleDashed, CircleUserRound, Ellipsis, Flag, IdCard, PanelLeftClose, Paperclip, Pencil, Plus, Tag, X } from 'lucide-react';
 import { useState, type PointerEvent } from 'react';
 import { useSend, type Status, type Task } from '../api';
 import { BulkBar } from '../BulkBar';
 import { useList } from '../context';
-import { trf, useI18n } from '../i18n';
+import { copyTaskId } from '../clipboard';
+import { tr, trf, useI18n } from '../i18n';
 import { BlockedIcon } from '../Dependencies';
 import { InlineCreate } from '../CreateTask';
 import { fieldSummary } from '../FieldInput';
@@ -135,7 +136,7 @@ function Card({ task, selected, toggle }: { task: Task } & Selection) {
         onClick={(e) => e.stopPropagation()} onChange={() => toggle(task.id)}
       />
       {task.coverId && <img src={`/api/attachments/${task.coverId}`} alt="" draggable={false} />}
-      <div className="card-title"><BlockedIcon task={task} />{task.title}</div>
+      <div className="card-title"><BlockedIcon task={task} />{task.title}<button className="tool on-hover copy-id" aria-label={tr('copyId')} title={tr('copyId')} onClick={(e) => { e.stopPropagation(); void copyTaskId(task); }}><IdCard size={13} /></button></div>
       {(task.hasDescription || task.attachmentCount > 0) && (
         <div className="card-meta muted">
           {task.hasDescription && <AlignLeft size={14} />}

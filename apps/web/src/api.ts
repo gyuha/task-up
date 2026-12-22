@@ -22,6 +22,8 @@ export type Space = {
   /** 내 역할. 워크스페이스 관리자는 모든 Space의 관리자다. */
   myRole: SpaceRole;
   members: { userId: number; role: SpaceRole }[];
+  /** 태스크 ID 접두어(대문자). 정하면 바꿀 수 없고, 접두어가 생기기 전의 Space는 null */
+  prefix: string | null;
 };
 
 export type TaskFields = {
@@ -42,6 +44,8 @@ export type Task = TaskFields & {
   id: number;
   /** 주소에 쓰는 6자리 코드 */
   code: string;
+  /** 사람이 주고받는 ID(예: POT-123). 접두어가 없는 Space의 태스크는 null */
+  key: string | null;
   listId: number;
   parentId: number | null;
   position: number;
@@ -56,7 +60,9 @@ export type Task = TaskFields & {
   /** 끝나지 않은 태스크를 기다리는 중 */
   blocked: boolean;
 };
-export type TaskLink = Pick<Task, 'id' | 'title' | 'statusId' | 'listId'>;
+export type TaskLink = Pick<Task, 'id' | 'key' | 'title' | 'statusId' | 'listId'>;
+/** 주소와 복사에 쓰는 태스크 ID. 접두어가 있으면 POT-123, 없으면 예전 6자리 코드 */
+export const taskRef = (task: { key: string | null; code: string }) => task.key ?? task.code;
 export type Attachment = { id: number; name: string; mime: string; size: number; createdAt: string };
 export type TaskDetail = Task & {
   description: string;

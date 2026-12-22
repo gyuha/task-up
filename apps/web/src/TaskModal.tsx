@@ -5,7 +5,7 @@ import { useEffect, useState, type FormEvent, type KeyboardEvent, type PointerEv
 import { useIsMutating } from '@tanstack/react-query';
 import { createPortal } from 'react-dom';
 import { Navigate, useParams } from 'react-router-dom';
-import { ApiError, useSend, useSpaces, useTask, type Base, type Patch, type TaskDetail } from './api';
+import { ApiError, taskRef, useSend, useSpaces, useTask, type Base, type Patch, type TaskDetail } from './api';
 import { useList } from './context';
 import { Dependencies } from './Dependencies';
 import { FIELD_TYPES, FieldInput } from './FieldInput';
@@ -13,7 +13,7 @@ import { localDay, longDate, shortDate } from './dates';
 import { AssigneeField, DateField, PriorityField, StatusField, TagField } from './fields';
 import { ListPicker } from './ListPicker';
 import { currentLocale, tr, trf, trv, trx } from './i18n';
-import { showToast } from './toast';
+import { copyText, copyTaskId } from './clipboard';
 import { useLive, usePlace } from './live';
 import { EditingNote, Viewers } from './Presence';
 import { openLightbox } from './Lightbox';
@@ -42,7 +42,7 @@ export function TaskModal({ id, close, hold }: { id: number; close: () => void; 
   };
   // 다른 리스트의 태스크를 열었거나 보는 중에 옮겨졌으면 그 리스트로 따라간다. 쓰던 글이나 저장이 남았으면 끝난 뒤에 간다.
   const home = lists.find((l) => l.id === task?.listId);
-  if (task && home && list && task.listId !== list.id && !editing && !busy && !hold) return <Navigate to={`/l/${home.code}/${view}?task=${task.code}`} replace />;
+  if (task && home && list && task.listId !== list.id && !editing && !busy && !hold) return <Navigate to={`/l/${home.code}/${view}?task=${taskRef(task)}`} replace />;
   return createPortal(
     <div className="overlay" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div className="task-modal" role="dialog" aria-label={task?.title ?? tr('task')}>
@@ -54,7 +54,7 @@ export function TaskModal({ id, close, hold }: { id: number; close: () => void; 
           <span className="grow" />
           <Viewers taskId={id} />
           {task && home && (
-            <button className="tool" aria-label={tr('copyLink')} title={tr('copyLink')} onClick={() => void copyText(`${location.origin}/l/${home.code}/${view}?task=${task.code}`, tr('linkCopied'))}><Link2 size={16} /></button>
+            <button className="tool" aria-label={tr('copyLink')} title={tr('copyLink')} onClick={() => void copyText(`${location.origin}/l/${home.code}/${view}?task=${taskRef(task)}`, tr('linkCopied'))}><Link2 size={16} /></button>
           )}
           {task && !task.parentId && (
             <ListPicker className="tool" current={task.listId} button={<FolderInput size={16} />} pick={(listId) => send.mutate(['PATCH', `tasks/${id}/list`, { listId }])} />
@@ -80,21 +80,7 @@ export function TaskModal({ id, close, hold }: { id: number; close: () => void; 
   );
 }
 
-/** 글을 클립보드에 복사한다. http 주소처럼 클립보드 API가 막힌 곳은 임시 입력칸으로 대신한다. */
-async function copyText(text: string, message: string) {
-  try {
-    await navigator.clipboard.writeText(text);
-  } catch {
-    const box = Object.assign(document.createElement('textarea'), { value: text });
-    document.body.append(box);
-    box.select();
-    document.execCommand('copy');
-    box.remove();
-  }
-  showToast(message);
-}
-
-const copyId = (code: string) => copyText(code, trf('idCopied', code));
+const copyId = (task: { key: string | null; code: string }) => copyTaskId(task);
 
 const blurOnEnter = (e: KeyboardEvent<HTMLElement>) => {
   if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.blur(); }
@@ -112,7 +98,7 @@ function Detail({ task, change }: { task: TaskDetail; change: (patch: Patch, bas
         {parent
           ? <button className="chip" onClick={() => openTask(parent.id)}>{trf('tm_subtaskOf', parent.title)}</button>
           : <span className="chip"><CircleDot size={14} /> {tr('task')}</span>}
-        <button className="tool" aria-label={tr('copyId')} title={tr('copyId')} onClick={() => void copyId(task.code)}><IdCard size={16} /></button>
+        <button className="chip task-id" aria-label={tr('copyId')} title={tr('copyId')} onClick={() => void copyId(task)}><IdCard size={14} /> {taskRef(task)}</button>
         {task.archived && <span className="chip"><Archive size={14} /> {tr('tm_archived')}</span>}
       </div>
       <Title text={task.title} save={(title, base) => change({ title }, { title: base })} />

@@ -49,7 +49,7 @@ async function req(method, apiPath, body) {
   return text ? JSON.parse(text) : null;
 }
 
-/** 숫자 id나 5~6자리 코드로 태스크를 읽는다. 이후 호출은 숫자 id를 쓴다. */
+/** 태스크 ID(POT-123), 숫자 id, 5~6자리 코드 어느 쪽으로든 태스크를 읽는다. 이후 호출은 숫자 id를 쓴다. */
 const getTask = (key) => req('GET', `tasks/${encodeURIComponent(key)}`);
 
 /** 태스크가 속한 Space(상태 목록 포함). */
@@ -141,7 +141,7 @@ if (cmd === 'configure') {
   // 댓글을 먼저 단다. 댓글이 실패하면 상태는 바뀌지 않는다.
   if (comment) await req('POST', `tasks/${task.id}/comments`, { body: rich(comment) });
   await req('PATCH', `tasks/${task.id}`, { statusId: status.id });
-  console.log(`Task ${task.id} → ${status.name}${comment ? ' (comment added)' : ''}`);
+  console.log(`Task ${task.key ?? task.id} → ${status.name}${comment ? ' (comment added)' : ''}`);
 } else if (cmd === 'docs' && args[1] === 'get') {
   console.log(JSON.stringify(await req('GET', 'docs/document'), null, 2));
 } else if (cmd === 'docs' && args[1] === 'set') {

@@ -7,6 +7,7 @@ import { useI18n } from './i18n';
 import { useConnection, useLive } from './live';
 import { SettingsNav } from './settings/SettingsPage';
 import { StatusEditor } from './StatusEditor';
+import { NewSpaceDialog } from './NewSpaceDialog';
 import { Avatar, NameDialog, Popover, SpaceBadge } from './ui';
 
 type Naming = { title: string; initial?: string; submit: (name: string) => void };
@@ -25,7 +26,8 @@ export function Shell({ me }: { me: Account }) {
   const [naming, setNaming] = useState<Naming | null>(null);
   const [editingStatuses, setEditingStatuses] = useState<number | null>(null);
 
-  const newSpace = () => setNaming({ title: t('newSpace'), submit: (name) => send.mutate(['POST', 'spaces', { name }]) });
+  const [creatingSpace, setCreatingSpace] = useState(false);
+  const newSpace = () => setCreatingSpace(true);
   const newList = (space: Space) => setNaming({
     title: t('newList'),
     submit: (name) => send.mutate(['POST', `spaces/${space.id}/lists`, { name }], {
@@ -109,6 +111,7 @@ export function Shell({ me }: { me: Account }) {
         <main className="main"><Outlet /></main>
       </div>
       {naming && <NameDialog {...naming} close={() => setNaming(null)} />}
+      {creatingSpace && <NewSpaceDialog close={() => setCreatingSpace(false)} />}
       {editingStatuses && <StatusEditor spaceId={editingStatuses} close={() => setEditingStatuses(null)} />}
     </div>
   );

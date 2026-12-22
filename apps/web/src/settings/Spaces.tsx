@@ -1,9 +1,10 @@
 import { CircleDashed, ListPlus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { useMe, useSend, useSpaces, useUsers, type Space, type SpaceRole, type Tag } from '../api';
+import { ApiError, useMe, useSend, useSpaces, useUsers, type Space, type SpaceRole, type Tag } from '../api';
 import { Avatar, Popover, SPACE_ICONS, SpaceBadge } from '../ui';
 import { FieldEditor } from '../FieldEditor';
-import { trf, useI18n } from '../i18n';
+import { trf, trv, useI18n } from '../i18n';
+import { PREFIX_PATTERN, PrefixField, suggestPrefix } from '../PrefixField';
 import { StatusEditor } from '../StatusEditor';
 
 type Editing = { kind: 'fields' | 'statuses'; spaceId: number } | null;
@@ -21,6 +22,7 @@ export function Spaces() {
       {spaces.map((space) => (
         <section key={space.id} className="settings-card" aria-label={space.name}>
           <SpaceHeader space={space} />
+          <PrefixRow space={space} />
           <div className="settings-row">
             <span className="grow">{t('statuses')} <span className="count">{space.statuses.length}</span></span>
             {space.myRole === 'admin' && <button className="btn" aria-label={trf('editStatusesOf', space.name)} onClick={() => setEditing({ kind: 'statuses', spaceId: space.id })}><CircleDashed size={14} /> {t('editStatuses')}</button>}
@@ -40,6 +42,38 @@ export function Spaces() {
 }
 
 /** Space의 이름, 배경색, 아이콘. 관리자만 바꾼다. */
+/** 태스크 ID 접두어. 만들 때 정한 값은 바꿀 수 없다. 접두어가 생기기 전의 Space는 관리자가 한 번만 정할 수 있다. */
+function PrefixRow({ space }: { space: Space }) {
+  const send = useSend();
+  const { t } = useI18n();
+  const [prefix, setPrefix] = useState(suggestPrefix(space.name));
+  const [error, setError] = useState('');
+  if (space.prefix) {
+    return (
+      <div className="settings-row">
+        <span className="grow">{t('prefix')} <span className="muted">{t('prefixLocked')}</span></span>
+        <span className="prefix-badge" aria-label={t('prefix')}>{space.prefix}</span>
+      </div>
+    );
+  }
+  if (space.myRole !== 'admin') return null;
+  const save = () => {
+    if (!PREFIX_PATTERN.test(prefix) || !confirm(trv('prefixConfirm', { prefix }))) return;
+    setError('');
+    send.mutate(['POST', `spaces/${space.id}/prefix`, { prefix }], { onError: (e) => setError(e instanceof ApiError && e.status === 409 ? t('prefixTaken') : e.message) });
+  };
+  return (
+    <div className="settings-tags">
+      <div>{t('prefix')} <span className="muted">{t('prefixNotSet')}</span></div>
+      <div className="settings-row">
+        <PrefixField value={prefix} onChange={setPrefix} />
+        <button className="btn" disabled={!PREFIX_PATTERN.test(prefix) || send.isPending} aria-label={trf('setPrefixOf', space.name)} onClick={save}>{t('setPrefix')}</button>
+      </div>
+      {error && <p className="form-error" role="alert">{error}</p>}
+    </div>
+  );
+}
+
 function SpaceHeader({ space }: { space: Space }) {
   const send = useSend();
   const { t } = useI18n();

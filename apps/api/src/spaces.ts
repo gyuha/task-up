@@ -1,10 +1,10 @@
 import {
-  BadRequestException, Body, Controller, Delete, Get, HttpCode, Injectable, NotFoundException, Param,
+  BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, Injectable, NotFoundException, Param,
   ParseIntPipe, Patch, Post, Put, Query,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Type } from 'class-transformer';
-import { IsArray, IsHexColor, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
+import { IsArray, IsHexColor, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, Min, ValidateNested } from 'class-validator';
 import { unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { FindOptionsWhere, In, Repository } from 'typeorm';
@@ -28,8 +28,17 @@ class NameDto {
   @trim @IsString() @IsNotEmpty() @MaxLength(100) name: string;
 }
 
+const PREFIX_RULE = /^[A-Z]{2,6}$/;
+const PREFIX_MESSAGE = 'prefix must be 2-6 uppercase letters (A-Z)';
+
 class SpaceDto extends NameDto {
   @IsOptional() @IsHexColor() color?: string;
+  /** 태스크 ID의 접두어. 만들 때 한 번 정하고 바꿀 수 없다. */
+  @IsOptional() @Matches(PREFIX_RULE, { message: PREFIX_MESSAGE }) prefix?: string;
+}
+
+class PrefixDto {
+  @Matches(PREFIX_RULE, { message: PREFIX_MESSAGE }) prefix: string;
 }
 
 const SPACE_ICONS = ['briefcase', 'rocket', 'star', 'heart', 'house', 'folder', 'book', 'code', 'flask-conical', 'lightbulb', 'shopping-cart', 'palette', 'camera', 'music', 'globe', 'zap'];
@@ -118,7 +127,8 @@ export class SpacesService {
 
   /** 만든 사람은 그 Space의 관리자가 된다. */
   async create(dto: SpaceDto, creatorId?: number) {
-    const space = await this.spaces.save({ name: dto.name, color: dto.color ?? '#5a43d6' });
+    if (dto.prefix) await this.assertPrefixFree(dto.prefix);
+    const space = await this.spaces.save({ name: dto.name, color: dto.color ?? '#5a43d6', prefix: dto.prefix ?? null });
     if (creatorId !== undefined) await this.access.addCreator(space.id, creatorId);
     await this.statuses.insert(
       DEFAULT_STATUSES.map(([name, color, type], position) => ({ spaceId: space.id, name, color, type, position })),
@@ -130,8 +140,31 @@ export class SpacesService {
 
   changed() { this.live.changed(); }
 
+  private async assertPrefixFree(prefix: string) {
+    if (await this.spaces.existsBy({ prefix })) throw new ConflictException('Prefix already in use');
+  }
+
+  /**
+   * 접두어가 생기기 전에 만든 Space에 접두어를 한 번만 정한다. 이미 있던 태스크는 만든 순서대로 번호를 받는다.
+   * 정한 뒤에는 바꿀 수 없다.
+   */
+  async setPrefix(spaceId: number, prefix: string) {
+    const space = await this.spaces.findOneBy({ id: spaceId });
+    if (!space) throw new NotFoundException();
+    if (space.prefix) throw new ConflictException('The prefix cannot be changed once it is set');
+    await this.assertPrefixFree(prefix);
+    await this.spaces.manager.transaction(async (tx) => {
+      const tasks = await tx.getRepository(Task).createQueryBuilder('t').innerJoin('t.list', 'l')
+        .select('t.id', 'id').where('l.spaceId = :spaceId', { spaceId }).orderBy('t.id', 'ASC').getRawMany<{ id: number }>();
+      let seq = space.taskSeq;
+      for (const { id } of tasks) await tx.update(Task, id, { key: `${prefix}-${++seq}` });
+      await tx.update(Space, spaceId, { prefix, taskSeq: seq });
+    });
+    this.live.changed();
+  }
+
   async ensureDefault(creatorId?: number) {
-    if ((await this.spaces.count()) === 0) await this.create({ name: 'My Space' }, creatorId);
+    if ((await this.spaces.count()) === 0) await this.create({ name: 'My Space', prefix: 'TASK' }, creatorId);
   }
 
   async rename(repo: 'spaces' | 'lists', id: number, dto: UpdateSpaceDto) {
@@ -318,6 +351,12 @@ export class SpacesController {
   async removeSpace(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: User) {
     await this.access.guard(user, 'space', id, 'admin');
     return this.service.removeSpace(id);
+  }
+
+  @Post('spaces/:id/prefix') @HttpCode(204)
+  async setPrefix(@Param('id', ParseIntPipe) id: number, @Body() dto: PrefixDto, @CurrentUser() user: User) {
+    await this.access.guard(user, 'space', id, 'admin');
+    return this.service.setPrefix(id, dto.prefix);
   }
 
   @Put('spaces/:id/members/:userId') @HttpCode(204)

@@ -25,7 +25,7 @@ if (await db.getRepository(User).count()) {
     { email: 'mina@taskup.local', name: 'Mina Seo', color: '#40b8a0', passwordHash },
     { email: 'jun@taskup.local', name: 'Jun Park', color: '#ab4aba', passwordHash },
   ]);
-  const { id: spaceId } = await app.get(SpacesService).create({ name: 'Workshop' }, mina.id);
+  const { id: spaceId } = await app.get(SpacesService).create({ name: 'Workshop', prefix: 'WS' }, mina.id);
   await app.get(AccessService).setMember(spaceId, jun.id, 'editor');
   const space = await db.getRepository(Space).findOneOrFail({ where: { id: spaceId }, relations: { statuses: true, lists: true } });
   const [site, admin, buy] = await db.getRepository(Tag).save([

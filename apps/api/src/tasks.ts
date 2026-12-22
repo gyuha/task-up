@@ -18,7 +18,7 @@ import { AccessService } from './access.js';
 import { CurrentUser } from './current-user.js';
 import { uploadDir } from './config.js';
 import { matchesText } from './hangul.js';
-import { Activity, Attachment, ChecklistItem, Comment, CustomField, Dependency, FieldValue, Status, Tag, Task, TaskList, User } from './entities.js';
+import { Activity, Attachment, ChecklistItem, Comment, CustomField, Dependency, FieldValue, Space, Status, Tag, Task, TaskKeyAlias, TaskList, User } from './entities.js';
 import { Live } from './live.js';
 import { SpacesService } from './spaces.js';
 import { trim } from './util.js';
@@ -137,6 +137,7 @@ export class TasksService {
   constructor(
     @InjectRepository(Task) private tasks: Repository<Task>,
     @InjectRepository(TaskList) private lists: Repository<TaskList>,
+    @InjectRepository(TaskKeyAlias) private aliases: Repository<TaskKeyAlias>,
     @InjectRepository(Status) private statuses: Repository<Status>,
     @InjectRepository(Tag) private tags: Repository<Tag>,
     @InjectRepository(User) private users: Repository<User>,
@@ -201,8 +202,27 @@ export class TasksService {
     return task;
   }
 
+  /** Space 접두어와 번호로 다음 태스크 ID를 만든다(예: POT-124). 접두어가 없는 Space면 null이다. */
+  private nextKey(spaceId: number) {
+    return this.tasks.manager.transaction(async (tx) => {
+      const space = await tx.findOneBy(Space, { id: spaceId });
+      if (!space?.prefix) return null;
+      await tx.increment(Space, { id: spaceId }, 'taskSeq', 1);
+      return `${space.prefix}-${(await tx.findOneByOrFail(Space, { id: spaceId })).taskSeq}`;
+    });
+  }
+
+  /** 숫자 id, 태스크 ID(POT-123), 주소 코드 중 무엇으로든 태스크를 찾는다. 옮기기 전의 예전 ID도 열린다. */
   async idOf(key: string) {
     if (/^\d+$/.test(key)) return Number(key);
+    const ref = key.toUpperCase();
+    if (/^[A-Z]{2,6}-\d+$/.test(ref)) {
+      const task = await this.tasks.findOne({ where: { key: ref }, select: { id: true } });
+      const alias = task ? null : await this.aliases.findOneBy({ key: ref });
+      const id = task?.id ?? alias?.taskId;
+      if (id === undefined) throw new NotFoundException();
+      return id;
+    }
     const found = /^[a-z0-9]{5,6}$/.test(key) ? await this.tasks.findOne({ where: { code: key }, select: { id: true } }) : null;
     if (!found) throw new NotFoundException();
     return found.id;
@@ -251,6 +271,7 @@ export class TasksService {
       ? await this.statusIn(list.spaceId, dto.statusId)
       : await this.statuses.findOneOrFail({ where: { spaceId: list.spaceId }, order: { position: 'ASC' } });
     const task = this.tasks.create({
+      key: await this.nextKey(list.spaceId),
       listId, parentId: dto.parentId ?? null, statusId: status.id, title: dto.title,
       createdById: user.id, position: await this.nextPosition(listId, status.id), assignees: [], tags: [], waitingOn: [],
     });
@@ -403,7 +424,13 @@ export class TasksService {
       }
     }
     const carry = target.spaceId !== task.list.spaceId ? await this.fieldCarryOver(task.list.spaceId, target.spaceId) : null;
+    const crossSpace = target.spaceId !== task.list.spaceId;
     for (const [i, t] of family.entries()) {
+      if (crossSpace) {
+        // 다른 Space에서는 그 Space의 접두어와 번호를 새로 받는다. 예전 ID는 계속 열리게 남긴다.
+        if (t.key) await this.aliases.save({ key: t.key, taskId: t.id });
+        t.key = await this.nextKey(target.spaceId);
+      }
       t.position = await this.nextPosition(listId, t.statusId) + i;
       t.list = target;
       t.listId = listId;
@@ -445,9 +472,10 @@ export class TasksService {
   async search(q: string, listIds: number[]) {
     if (!listIds.length) return [];
     // 자소·초성 검색은 SQL로 표현할 수 없어, 제목만 읽어 여기서 거른다.
-    const all = await this.tasks.createQueryBuilder('t').select(['t.id', 't.title', 't.statusId', 't.listId'])
+    const all = await this.tasks.createQueryBuilder('t').select(['t.id', 't.key', 't.title', 't.statusId', 't.listId'])
       .where('t.archived = 0 AND t.listId IN (:...listIds)', { listIds }).orderBy('t.id', 'DESC').getMany();
-    return all.filter((t) => matchesText(t.title, q)).slice(0, 20);
+    const ref = q.trim().toLowerCase();
+    return all.filter((t) => matchesText(t.title, q) || (ref !== '' && (t.key ?? '').toLowerCase().includes(ref))).slice(0, 20);
   }
 
   async addDependency(taskId: number, dependsOnId: number, user: User) {

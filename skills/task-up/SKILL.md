@@ -33,13 +33,14 @@ node scripts/taskup.mjs whoami
 # List all spaces and their lists
 node scripts/taskup.mjs spaces
 
-# List tasks in a list (by list id or 5-6 char code)
+# List tasks in a list (by list id or 5-6 char code). Each task has `key` (e.g. POT-123) and `id`.
 node scripts/taskup.mjs tasks <listId>
 
 # Create a task in a list
 node scripts/taskup.mjs create-task <listId> --title "Ship v1" --desc "Markdown details..."
 
-# Task detail (id or 5-6 char code), including comments, activity, and the Space's statuses.
+# Task detail by task ID (e.g. POT-123, the id people use), numeric id, or 5-6 char code,
+# including comments, activity, and the Space's statuses.
 # Comments and the description are stored as rich-text JSON; the output adds readable
 # Markdown versions as `descriptionText` and each comment's `bodyText`.
 node scripts/taskup.mjs task <id|code>

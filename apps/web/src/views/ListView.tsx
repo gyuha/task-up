@@ -1,9 +1,10 @@
-import { AlignLeft, ChevronDown, ChevronRight, CirclePlus, Flag, Paperclip, Plus } from 'lucide-react';
+import { AlignLeft, ChevronDown, ChevronRight, CirclePlus, Flag, IdCard, Paperclip, Plus } from 'lucide-react';
 import { useState, type CSSProperties, type DragEvent, type ReactNode } from 'react';
-import type { Patch, Task } from '../api';
+import { taskRef, type Patch, type Task } from '../api';
 import { BulkBar } from '../BulkBar';
 import { useList } from '../context';
-import { useI18n } from '../i18n';
+import { copyTaskId } from '../clipboard';
+import { tr, useI18n } from '../i18n';
 import { BlockedIcon } from '../Dependencies';
 import { InlineCreate } from '../CreateTask';
 import { localDay, shortDate } from '../dates';
@@ -136,7 +137,8 @@ function Row({ task, drop, ...selection }: { task: Task; drop?: object } & Selec
           )}
           <StatusField value={task} onChange={change}><StatusIcon status={statusOf(task.statusId)} statuses={space.statuses} /></StatusField>
           <BlockedIcon task={task} />
-          <a className="title" href={`?task=${task.code}`} onClick={(e) => e.preventDefault()}>{task.title}</a>
+          <a className="title" href={`?task=${taskRef(task)}`} onClick={(e) => e.preventDefault()}>{task.title}</a>
+          <button className="tool on-hover copy-id" aria-label={tr('copyId')} title={tr('copyId')} onClick={(e) => { e.stopPropagation(); void copyTaskId(task); }}><IdCard size={14} /></button>
           {task.hasDescription && <AlignLeft size={14} className="muted" />}
           {task.attachmentCount > 0 && <Paperclip size={13} className="muted" />}
           {!view.columns.includes('tags') && space.tags.filter((t) => task.tagIds.includes(t.id)).map((t) => <TagChip key={t.id} tag={t} />)}
