@@ -151,7 +151,9 @@ test('보기 전용 멤버는 만들기·설정 버튼이 없고, 관리자는 �
   await expect(other.getByRole('button', { name: 'Edit statuses' })).toHaveCount(0);
   // 관리자는 설정의 Spaces에서 역할을 바꾼다.
   await page.goto('/settings/spaces');
-  const card = page.getByRole('region', { name: space.name });
+  await page.getByRole('region', { name: space.name }).getByRole('button', { name: `Settings of ${space.name}` }).click();
+  const card = page.getByRole('dialog', { name: `Settings of ${space.name}` });
+  await card.getByRole('tab', { name: 'Members' }).click();
   await expect(card.getByLabel(`Role of ${me.name}`)).toHaveValue('admin');
   await card.getByLabel('Role of Viewer Person').selectOption('editor');
   await expect.poll(async () => (await (await page.request.get('/api/spaces')).json()).find((s: any) => s.id === space.id).members.find((m: any) => m.userId === otherId).role).toBe('editor');
@@ -343,7 +345,8 @@ test('Space를 만들 때 대문자 접두어를 정하면 태스크 ID가 POT-1
   await expect(page.getByRole('dialog', { name: '첫 태스크' })).toBeVisible();
   // 접두어는 바꿀 수 없다: 설정에는 값만 보이고 입력칸이 없다.
   await page.goto('/settings/spaces');
-  const card = page.getByRole('region', { name: 'Point Of Tea' });
+  await page.getByRole('region', { name: 'Point Of Tea' }).getByRole('button', { name: `Settings of Point Of Tea` }).click();
+  const card = page.getByRole('dialog', { name: `Settings of Point Of Tea` });
   await expect(card.getByLabel('ID prefix')).toHaveText('POT');
   await expect(card.getByRole('button', { name: /Set the ID prefix/ })).toHaveCount(0);
 });
@@ -352,7 +355,8 @@ test('접두어가 없던 Space는 설정에서 한 번 정하면 있던 태스�
   const { space, listId, post } = await openList(page, 'list', [{ title: '옛 태스크 하나' }, { title: '옛 태스크 둘' }]);
   expect(space.prefix).toBeNull();
   await page.goto('/settings/spaces');
-  const card = page.getByRole('region', { name: space.name });
+  await page.getByRole('region', { name: space.name }).getByRole('button', { name: `Settings of ${space.name}` }).click();
+  const card = page.getByRole('dialog', { name: `Settings of ${space.name}` });
   const field = card.getByLabel('ID prefix', { exact: true });
   await field.fill('old');
   page.once('dialog', (d) => void d.accept()); // 한 번 정하면 바꿀 수 없다는 확인
@@ -361,4 +365,33 @@ test('접두어가 없던 Space는 설정에서 한 번 정하면 있던 태스�
   const tasks = await (await page.request.get(`/api/lists/${listId}/tasks`)).json();
   expect(tasks.map((t: any) => t.key)).toEqual(['OLD-1', 'OLD-2']);
   expect((await post(`lists/${listId}/tasks`, { title: '새 태스크' })).key).toBe('OLD-3');
+});
+
+test('Space 메뉴의 설정은 팝업으로 열리고, 설정의 Space 목록에서 같은 팝업을 열거나 삭제한다', async ({ page }) => {
+  const { space } = await openList(page, 'list', [{ title: '팝업 확인' }]);
+  await page.getByRole('button', { name: `Space menu: ${space.name}` }).click();
+  await page.getByRole('button', { name: 'Space settings' }).click();
+  const popup = page.getByRole('dialog', { name: `Settings of ${space.name}` });
+  // 항목은 탭으로 나뉘고, 처음에는 일반 탭이 열린다.
+  await expect(popup.getByRole('tab', { name: 'General' })).toHaveAttribute('aria-selected', 'true');
+  await expect(popup.getByRole('button', { name: `Edit statuses of ${space.name}` })).toHaveCount(0);
+  await popup.getByRole('tab', { name: 'Statuses & fields' }).click();
+  await popup.getByRole('button', { name: `Edit statuses of ${space.name}` }).click();
+  await expect(page.getByRole('dialog', { name: `Statuses in ${space.name}` })).toBeVisible();
+  await page.keyboard.press('Escape'); // 위에 뜬 창만 닫힌다.
+  await expect(popup).toBeVisible();
+  await popup.getByRole('button', { name: 'Close' }).click();
+  await expect(popup).toHaveCount(0);
+  // 설정의 Spaces는 목록이고, 설정과 삭제를 할 수 있다.
+  await page.goto('/settings/spaces');
+  const row = page.getByRole('region', { name: space.name });
+  await row.getByRole('button', { name: `Settings of ${space.name}` }).click();
+  await expect(popup).toBeVisible();
+  await popup.getByRole('button', { name: 'Close' }).click();
+  page.once('dialog', (d) => void d.dismiss()); // 확인창에서 취소하면 남는다.
+  await row.getByRole('button', { name: `Delete ${space.name}` }).click();
+  await expect(row).toBeVisible();
+  page.once('dialog', (d) => void d.accept());
+  await row.getByRole('button', { name: `Delete ${space.name}` }).click();
+  await expect(row).toHaveCount(0);
 });

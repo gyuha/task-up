@@ -3,11 +3,12 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useMatch, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useSend, useSpaces, useWorkspace, type Space, type TaskList, type Account } from './api';
 import { Menu, MenuItem } from './fields';
-import { useI18n } from './i18n';
+import { trf, useI18n } from './i18n';
 import { useConnection, useLive } from './live';
 import { SettingsNav } from './settings/SettingsPage';
 import { StatusEditor } from './StatusEditor';
 import { NewSpaceDialog } from './NewSpaceDialog';
+import { SpaceSettingsDialog } from './settings/Spaces';
 import { Avatar, NameDialog, Popover, SpaceBadge } from './ui';
 
 type Naming = { title: string; initial?: string; submit: (name: string) => void };
@@ -27,6 +28,7 @@ export function Shell({ me }: { me: Account }) {
   const [editingStatuses, setEditingStatuses] = useState<number | null>(null);
 
   const [creatingSpace, setCreatingSpace] = useState(false);
+  const [settingsOf, setSettingsOf] = useState<number | null>(null);
   const newSpace = () => setCreatingSpace(true);
   const newList = (space: Space) => setNaming({
     title: t('newList'),
@@ -38,7 +40,7 @@ export function Shell({ me }: { me: Account }) {
     setNaming({ title: kind === 'Space' ? t('renameSpace') : t('renameList'), initial, submit: (name) => send.mutate(['PATCH', path, { name }]) });
   // 열려 있던 리스트가 지워지면 ListPage가 홈으로 보낸다.
   const remove = (path: string, name: string) => {
-    if (confirm(`Delete “${name}” and all of its tasks? This cannot be undone.`)) send.mutate(['DELETE', path]);
+    if (confirm(trf('confirmDeleteAll', name))) send.mutate(['DELETE', path]);
   };
   const logout = () => send.mutate(['POST', 'auth/logout'], { onSuccess: () => location.assign('/') });
 
@@ -79,6 +81,7 @@ export function Shell({ me }: { me: Account }) {
                   <>
                     <RowMenu
                       label={`Space menu: ${space.name}`}
+                      settings={() => setSettingsOf(space.id)}
                       statuses={() => setEditingStatuses(space.id)}
                       rename={() => rename('Space', `spaces/${space.id}`, space.name)}
                       remove={() => remove(`spaces/${space.id}`, space.name)}
@@ -113,16 +116,18 @@ export function Shell({ me }: { me: Account }) {
       {naming && <NameDialog {...naming} close={() => setNaming(null)} />}
       {creatingSpace && <NewSpaceDialog close={() => setCreatingSpace(false)} />}
       {editingStatuses && <StatusEditor spaceId={editingStatuses} close={() => setEditingStatuses(null)} />}
+      {settingsOf !== null && <SpaceSettingsDialog spaceId={settingsOf} close={() => setSettingsOf(null)} />}
     </div>
   );
 }
 
-function RowMenu({ label, rename, remove, statuses }: { label: string; rename: () => void; remove: () => void; statuses?: () => void }) {
+function RowMenu({ label, rename, remove, statuses, settings }: { label: string; rename: () => void; remove: () => void; statuses?: () => void; settings?: () => void }) {
   const { t } = useI18n();
   return (
     <Popover label={label} className="side-action on-hover" button={<Ellipsis size={16} />} width={180}>
       {(close) => (
         <Menu>
+          {settings && <MenuItem onClick={() => { close(); settings(); }}><Settings size={14} /> {t('spaceSettings')}</MenuItem>}
           <MenuItem onClick={() => { close(); rename(); }}><Pencil size={14} /> {t('rename')}</MenuItem>
           {statuses && <MenuItem onClick={() => { close(); statuses(); }}><CircleDashed size={14} /> {t('editStatuses')}</MenuItem>}
           <MenuItem onClick={() => { close(); remove(); }}><Trash2 size={14} /> {t('delete')}</MenuItem>

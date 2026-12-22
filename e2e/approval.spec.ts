@@ -112,7 +112,9 @@ test('설정: 내 정보와 비밀번호, Space의 태그를 관리한다', asyn
   expect((await page.request.post('/api/auth/login', { data: { email: me.email, password: 'password2' } })).status()).toBe(200);
 
   await page.getByRole('link', { name: 'Spaces' }).click();
-  const card = page.getByRole('region', { name: space.name });
+  await page.getByRole('region', { name: space.name }).getByRole('button', { name: `Settings of ${space.name}` }).click();
+  const card = page.getByRole('dialog', { name: `Settings of ${space.name}` });
+  await card.getByRole('tab', { name: 'Tags' }).click();
   await card.getByLabel(`New tag in ${space.name}`).fill('urgent');
   await card.getByRole('button', { name: `Add tag to ${space.name}` }).click();
   const tag = card.getByLabel('Name of tag urgent');
@@ -123,12 +125,14 @@ test('설정: 내 정보와 비밀번호, Space의 태그를 관리한다', asyn
   page.once('dialog', (d) => d.accept());
   await card.getByRole('button', { name: 'Delete tag blocker' }).click();
   await expect(card.getByLabel('Name of tag blocker')).toHaveCount(0);
+  await card.getByRole('tab', { name: 'Statuses & fields' }).click();
   await card.getByRole('button', { name: `Edit statuses of ${space.name}` }).click();
   await expect(page.getByRole('dialog', { name: `Statuses in ${space.name}` })).toBeVisible();
   await page.keyboard.press('Escape');
   await card.getByRole('button', { name: `Edit fields of ${space.name}` }).click();
   await expect(page.getByRole('dialog', { name: `Fields in ${space.name}` })).toBeVisible();
   await page.keyboard.press('Escape');
+  await card.getByRole('button', { name: 'Close' }).click();
   await page.locator('.rail').getByRole('link', { name: 'Space' }).click();
   await expect(page.getByRole('navigation', { name: 'Views' })).toBeVisible();
 });

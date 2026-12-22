@@ -15,7 +15,18 @@ tasks:
   dev:
     desc: API + Web 개발 서버 (http://localhost:5310)
     cmds:
-      - pnpm dev
+      # 두 서버가 응답하면 접속 주소를 로그 아래에 한 번 보여 준다(최대 60초 기다림).
+      - |
+        (
+          for i in $(seq 60); do
+            sleep 1
+            if curl -s -o /dev/null http://127.0.0.1:4310/api/auth/me && curl -s -o /dev/null http://localhost:5310; then
+              printf '\n  접속 주소  http://localhost:5310\n  API        http://127.0.0.1:4310/api  (웹이 /api 로 프록시)\n  종료       Ctrl+C\n\n'
+              break
+            fi
+          done
+        ) &
+        pnpm dev
 
   dev:api:
     desc: API 개발 서버만 실행

@@ -1,47 +1,88 @@
-import { CircleDashed, ListPlus, Trash2 } from 'lucide-react';
+import { CircleDashed, ListPlus, Settings, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { ApiError, useMe, useSend, useSpaces, useUsers, type Space, type SpaceRole, type Tag } from '../api';
-import { Avatar, Popover, SPACE_ICONS, SpaceBadge } from '../ui';
+import { Avatar, Dialog, Popover, SPACE_ICONS, SpaceBadge } from '../ui';
 import { FieldEditor } from '../FieldEditor';
 import { trf, trv, useI18n } from '../i18n';
 import { PREFIX_PATTERN, PrefixField, suggestPrefix, usePrefixTaken } from '../PrefixField';
 import { StatusEditor } from '../StatusEditor';
 
-type Editing = { kind: 'fields' | 'statuses'; spaceId: number } | null;
-
+/** Space 목록. 각 Space의 설정은 팝업으로 연다(사이드바의 Space 메뉴와 같은 팝업). */
 export function Spaces() {
   const spaces = useSpaces().data;
+  const send = useSend();
   const { t } = useI18n();
-  const [editing, setEditing] = useState<Editing>(null);
+  const [opened, setOpened] = useState<number | null>(null);
   if (!spaces) return null;
+  const remove = (space: Space) => {
+    if (confirm(trf('confirmDeleteAll', space.name))) send.mutate(['DELETE', `spaces/${space.id}`]);
+  };
   return (
     <>
       <h2>{t('spaces')}</h2>
       <p className="muted">{t('spacesSettingsDesc')}</p>
       {spaces.length === 0 && <p className="muted">{t('noSpaces')}</p>}
       {spaces.map((space) => (
-        <section key={space.id} className="settings-card" aria-label={space.name}>
-          <SpaceHeader space={space} />
-          <PrefixRow space={space} />
-          <div className="settings-row">
-            <span className="grow">{t('statuses')} <span className="count">{space.statuses.length}</span></span>
-            {space.myRole === 'admin' && <button className="btn" aria-label={trf('editStatusesOf', space.name)} onClick={() => setEditing({ kind: 'statuses', spaceId: space.id })}><CircleDashed size={14} /> {t('editStatuses')}</button>}
-          </div>
-          <div className="settings-row">
-            <span className="grow">{t('customFields')} <span className="count">{space.fields.length}</span></span>
-            {space.myRole === 'admin' && <button className="btn" aria-label={trf('editFieldsOf', space.name)} onClick={() => setEditing({ kind: 'fields', spaceId: space.id })}><ListPlus size={14} /> {t('editFields')}</button>}
-          </div>
-          <Members space={space} />
-          <Tags space={space} />
+        <section key={space.id} className="settings-card space-row" aria-label={space.name}>
+          <SpaceBadge space={space} />
+          <b className="ellipsis">{space.name}</b>
+          {space.prefix && <span className="prefix-badge">{space.prefix}</span>}
+          <span className="grow" />
+          <button className="btn" aria-label={trf('settingsOf', space.name)} onClick={() => setOpened(space.id)}><Settings size={14} /> {t('settings')}</button>
+          {space.myRole === 'admin' && <button className="btn" aria-label={trf('deleteName', space.name)} onClick={() => remove(space)}><Trash2 size={14} /> {t('delete')}</button>}
         </section>
       ))}
-      {editing?.kind === 'statuses' && <StatusEditor spaceId={editing.spaceId} close={() => setEditing(null)} />}
-      {editing?.kind === 'fields' && <FieldEditor spaceId={editing.spaceId} close={() => setEditing(null)} />}
+      {opened !== null && <SpaceSettingsDialog spaceId={opened} close={() => setOpened(null)} />}
     </>
   );
 }
 
-/** Space의 이름, 배경색, 아이콘. 관리자만 바꾼다. */
+const SETTING_TABS = { general: 'general', workflow: 'spaceTabWorkflow', members: 'spaceMembers', tags: 'tags' } as const;
+type SettingTab = keyof typeof SETTING_TABS;
+
+/** Space 하나의 설정 팝업: 이름·색·아이콘, ID 접두어, 상태, 필드, 멤버, 태그. 관리자가 아니면 읽기만 한다. */
+export function SpaceSettingsDialog({ spaceId, close }: { spaceId: number; close: () => void }) {
+  const space = useSpaces().data?.find((s) => s.id === spaceId);
+  const { t } = useI18n();
+  const [editing, setEditing] = useState<'fields' | 'statuses' | null>(null);
+  const [tab, setTab] = useState<SettingTab>('general');
+  if (!space) return null;
+  return (
+    <Dialog title={trf('settingsOf', space.name)} close={close}>
+      <div className="space-tabs" role="tablist">
+        {(Object.keys(SETTING_TABS) as SettingTab[]).map((key) => (
+          <button key={key} type="button" role="tab" id={`space-tab-${key}`} aria-selected={key === tab} aria-controls="space-tabpanel" onClick={() => setTab(key)}>{t(SETTING_TABS[key])}</button>
+        ))}
+      </div>
+      <div className="space-settings" role="tabpanel" id="space-tabpanel" aria-labelledby={`space-tab-${tab}`}>
+        {tab === 'general' && (
+          <>
+            <SpaceHeader space={space} />
+            <PrefixRow space={space} />
+          </>
+        )}
+        {tab === 'workflow' && (
+          <>
+            <div className="settings-row">
+              <span className="grow">{t('statuses')} <span className="count">{space.statuses.length}</span></span>
+              {space.myRole === 'admin' && <button className="btn" aria-label={trf('editStatusesOf', space.name)} onClick={() => setEditing('statuses')}><CircleDashed size={14} /> {t('editStatuses')}</button>}
+            </div>
+            <div className="settings-row">
+              <span className="grow">{t('customFields')} <span className="count">{space.fields.length}</span></span>
+              {space.myRole === 'admin' && <button className="btn" aria-label={trf('editFieldsOf', space.name)} onClick={() => setEditing('fields')}><ListPlus size={14} /> {t('editFields')}</button>}
+            </div>
+          </>
+        )}
+        {tab === 'members' && <Members space={space} />}
+        {tab === 'tags' && <Tags space={space} />}
+      </div>
+      <div className="dialog-actions"><button type="button" className="btn" onClick={close}>{t('tm_close')}</button></div>
+      {editing === 'statuses' && <StatusEditor spaceId={space.id} close={() => setEditing(null)} />}
+      {editing === 'fields' && <FieldEditor spaceId={space.id} close={() => setEditing(null)} />}
+    </Dialog>
+  );
+}
+
 /** 태스크 ID 접두어. 만들 때 정한 값은 바꿀 수 없다. 접두어가 생기기 전의 Space는 관리자가 한 번만 정할 수 있다. */
 function PrefixRow({ space }: { space: Space }) {
   const send = useSend();
@@ -75,6 +116,7 @@ function PrefixRow({ space }: { space: Space }) {
   );
 }
 
+/** Space의 이름, 배경색, 아이콘. 관리자만 바꾼다. */
 function SpaceHeader({ space }: { space: Space }) {
   const send = useSend();
   const { t } = useI18n();
