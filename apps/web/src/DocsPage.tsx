@@ -263,7 +263,7 @@ function DocsWorkspace() {
                 >
                   <Maximize2 size={14} />
                 </button>
-                <span style={{ fontSize: 13, color: 'var(--muted)' }}>{peekPage.title || t('untitled')}</span>
+                <span style={{ fontSize: 12, color: 'var(--muted)' }}>{peekPage.title || t('untitled')}</span>
               </div>
               <button className="of-icon-btn" title="Close peek" onClick={() => setPeekPageId(null)}>
                 <X size={15} />

@@ -163,7 +163,7 @@ export function DatabaseView({ dbId }: { dbId: string }) {
     if (prop.type === 'title') {
       return (
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ fontSize: 14 }}>{row.icon || '📄'}</span>
+          <span style={{ fontSize: 13 }}>{row.icon || '📄'}</span>
           <input
             value={row.title}
             placeholder={t('untitled')}
@@ -202,7 +202,7 @@ export function DatabaseView({ dbId }: { dbId: string }) {
               {optLabel(opt)}
             </span>
           ) : (
-            <span style={{ color: 'var(--faint)', fontSize: 12 }}>—</span>
+            <span style={{ color: 'var(--faint)', fontSize: 11 }}>—</span>
           )}
         </div>
       );
@@ -214,7 +214,7 @@ export function DatabaseView({ dbId }: { dbId: string }) {
           type="date"
           value={String(val ?? '')}
           onChange={(e) => setRowProp(row.id, prop.id, e.target.value)}
-          style={{ border: 0, background: 'transparent', color: 'inherit', fontSize: 13 }}
+          style={{ border: 0, background: 'transparent', color: 'inherit', fontSize: 12 }}
         />
       );
     }
@@ -239,7 +239,7 @@ export function DatabaseView({ dbId }: { dbId: string }) {
     <div className="of-db">
       {/* Database Title Header (Offidia style) */}
       <div className="of-db-head">
-        <span style={{ fontSize: 18 }}>{dbPage.icon || '📊'}</span>
+        <span style={{ fontSize: 17 }}>{dbPage.icon || '📊'}</span>
         <input
           className="of-db-title"
           value={dbPage.title}
@@ -364,7 +364,7 @@ export function DatabaseView({ dbId }: { dbId: string }) {
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '2px 4px' }}>
                   <span className={`of-pill${groupProp.type === 'status' ? ' st' : ''}`} data-c={opt.color}>{optLabel(opt)}</span>
-                  <span style={{ fontSize: 12, color: 'var(--muted)' }}>{colRows.length}</span>
+                  <span style={{ fontSize: 11, color: 'var(--muted)' }}>{colRows.length}</span>
                 </div>
                 {colRows.map((r) => (
                   <div
@@ -376,7 +376,7 @@ export function DatabaseView({ dbId }: { dbId: string }) {
                   >
                     <div style={{ fontWeight: 500 }}>{r.icon || '📄'} {r.title || t('untitled')}</div>
                     {r.props?.due ? (
-                      <div style={{ fontSize: 12, color: 'var(--muted)' }}>📅 {String(r.props.due)}</div>
+                      <div style={{ fontSize: 11, color: 'var(--muted)' }}>📅 {String(r.props.due)}</div>
                     ) : null}
                   </div>
                 ))}
@@ -407,7 +407,7 @@ export function DatabaseView({ dbId }: { dbId: string }) {
                 <span>{r.icon || '📄'}</span>
                 <span className="of-row-title" style={{ fontWeight: 500 }}>{r.title || t('untitled')}</span>
                 {st && <span className={`of-pill${groupProp?.type === 'status' ? ' st' : ''}`} data-c={st.color}>{optLabel(st)}</span>}
-                {r.props?.due ? <span style={{ fontSize: 12, color: 'var(--muted)' }}>{String(r.props.due)}</span> : null}
+                {r.props?.due ? <span style={{ fontSize: 11, color: 'var(--muted)' }}>{String(r.props.due)}</span> : null}
               </div>
             );
           })}
@@ -419,7 +419,7 @@ export function DatabaseView({ dbId }: { dbId: string }) {
         <div className="of-gallery">
           {rows.map((r) => (
             <div key={r.id} className="of-board-card" onClick={() => setPeekPageId(r.id)}>
-              <div style={{ height: 72, borderRadius: 4, background: 'var(--side)', padding: 8, fontSize: 12, color: 'var(--muted)', overflow: 'hidden' }}>
+              <div style={{ height: 72, borderRadius: 4, background: 'var(--side)', padding: 8, fontSize: 11, color: 'var(--muted)', overflow: 'hidden' }}>
                 {stripHtml(r.blocks[0]?.html) || 'Empty page'}
               </div>
               <div style={{ fontWeight: 600 }}>{r.icon || '📄'} {r.title || t('untitled')}</div>
@@ -438,7 +438,7 @@ export function DatabaseView({ dbId }: { dbId: string }) {
         const cells = Array.from({ length: firstDay + daysInMonth }, (_, i) => (i < firstDay ? null : i - firstDay + 1));
         return (
           <div>
-            <div style={{ padding: '8px 4px', fontWeight: 600, fontSize: 14 }}>
+            <div style={{ padding: '8px 4px', fontWeight: 600, fontSize: 13 }}>
               {now.toLocaleString('default', { month: 'long', year: 'numeric' })}
             </div>
             <div className="of-cal-grid">
@@ -473,7 +473,7 @@ export function DatabaseView({ dbId }: { dbId: string }) {
         <div style={{ padding: '12px 0', display: 'flex', flexDirection: 'column', gap: 8 }}>
           {rows.map((r) => (
             <div key={r.id} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <div style={{ width: 160, fontSize: 13, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              <div style={{ width: 160, fontSize: 12, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {r.title || t('untitled')}
               </div>
               <div style={{ flex: 1, height: 24, background: 'var(--side)', borderRadius: 5, position: 'relative' }}>
@@ -482,7 +482,7 @@ export function DatabaseView({ dbId }: { dbId: string }) {
                   style={{
                     position: 'absolute', left: '10%', width: '42%', height: '100%',
                     background: 'var(--b-blue)', color: 'var(--t-blue)', borderRadius: 5,
-                    padding: '2px 8px', fontSize: 12, cursor: 'pointer', display: 'flex', alignItems: 'center',
+                    padding: '2px 8px', fontSize: 11, cursor: 'pointer', display: 'flex', alignItems: 'center',
                   }}
                 >
                   {dateProp && r.props?.[dateProp.id] ? String(r.props[dateProp.id]) : 'No date'}
@@ -506,11 +506,11 @@ export function DatabaseView({ dbId }: { dbId: string }) {
               const colors = STATUS_COLORS[c.color] ?? STATUS_COLORS.blue;
               return (
                 <div key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <div style={{ width: 110, fontSize: 13 }}>{optLabel(c)}</div>
+                  <div style={{ width: 110, fontSize: 12 }}>{optLabel(c)}</div>
                   <div style={{ flex: 1, height: 22, background: 'var(--side)', borderRadius: 5, overflow: 'hidden' }}>
                     <div style={{ width: `${(c.count / max) * 100}%`, height: '100%', background: colors.fg, borderRadius: 5 }} />
                   </div>
-                  <div style={{ width: 28, fontSize: 13, fontWeight: 600, textAlign: 'right' }}>{c.count}</div>
+                  <div style={{ width: 28, fontSize: 12, fontWeight: 600, textAlign: 'right' }}>{c.count}</div>
                 </div>
               );
             })}
@@ -534,7 +534,7 @@ export function DatabaseView({ dbId }: { dbId: string }) {
           }}
         >
           {schema.props.map((p) => (
-            <label key={p.id} style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13 }}>
+            <label key={p.id} style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12 }}>
               <span style={{ color: 'var(--muted)', fontWeight: 500 }}>{propLabel(p)}</span>
               {p.type === 'select' || p.type === 'status' ? (
                 <select
@@ -564,7 +564,7 @@ export function DatabaseView({ dbId }: { dbId: string }) {
           ))}
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <button type="submit" className="of-db-new-btn" style={{ marginLeft: 0, padding: '6px 14px' }}>Submit</button>
-            {formSent && <span style={{ color: 'var(--ok)', fontSize: 13 }}>✓ Added to database</span>}
+            {formSent && <span style={{ color: 'var(--ok)', fontSize: 12 }}>✓ Added to database</span>}
           </div>
         </form>
       )}
@@ -574,8 +574,8 @@ export function DatabaseView({ dbId }: { dbId: string }) {
         <div style={{ padding: '12px 0', display: 'flex', flexDirection: 'column', gap: 10 }}>
           {rows.map((r) => (
             <div key={r.id} className="of-board-card" onClick={() => setPeekPageId(r.id)}>
-              <div style={{ fontSize: 15, fontWeight: 600 }}>{r.icon || '📄'} {r.title || t('untitled')}</div>
-              <div style={{ fontSize: 13, color: 'var(--muted)' }}>
+              <div style={{ fontSize: 14, fontWeight: 600 }}>{r.icon || '📄'} {r.title || t('untitled')}</div>
+              <div style={{ fontSize: 12, color: 'var(--muted)' }}>
                 {r.blocks.map((b) => stripHtml(b.html)).filter(Boolean).join(' ').slice(0, 180) || 'No content yet.'}
               </div>
               <div style={{ fontSize: 11.5, color: 'var(--faint)' }}>Updated {new Date(r.updated).toLocaleDateString()}</div>

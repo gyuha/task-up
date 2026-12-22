@@ -47,7 +47,7 @@ export function SearchModal({ onClose }: { onClose: () => void }) {
               }
             }}
             placeholder={t('searchPh')}
-            style={{ flex: 1, border: 0, outline: 'none', background: 'transparent', color: 'var(--fg)', fontSize: 15 }}
+            style={{ flex: 1, border: 0, outline: 'none', background: 'transparent', color: 'var(--fg)', fontSize: 14 }}
           />
           <button className="of-icon-btn" onClick={onClose}><X size={16} /></button>
         </div>
@@ -67,7 +67,7 @@ export function SearchModal({ onClose }: { onClose: () => void }) {
                   <span>{r.page.title || t('untitled')}</span>
                 </div>
                 {r.snippet && (
-                  <div style={{ fontSize: 12, color: 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', width: '100%' }}>
+                  <div style={{ fontSize: 11, color: 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', width: '100%' }}>
                     {r.snippet}
                   </div>
                 )}
@@ -105,7 +105,7 @@ export function TrashModal({ onClose }: { onClose: () => void }) {
                   <span>{root?.icon || '📄'}</span>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontWeight: 500 }}>{root?.title || t('untitled')}</div>
-                    <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                    <div style={{ fontSize: 11, color: 'var(--muted)' }}>
                       {entry.pages.length} {t('pagesUnit')} · {new Date(entry.at).toLocaleString()}
                     </div>
                   </div>
@@ -141,7 +141,7 @@ export function TemplatesModal({ onClose }: { onClose: () => void }) {
                 <span>{tpl.icon || '📄'}</span>
                 <div style={{ flex: 1 }}>
                   <div style={{ fontWeight: 500 }}>{tpl.name}</div>
-                  <div style={{ fontSize: 12, color: 'var(--muted)' }}>{tpl.blocks.length} {t('blocksUnit')}</div>
+                  <div style={{ fontSize: 11, color: 'var(--muted)' }}>{tpl.blocks.length} {t('blocksUnit')}</div>
                 </div>
                 <button className="of-tb-btn" onClick={() => { applyTemplate(tpl.id, null); onClose(); }}>{t('use')}</button>
                 <button className="of-icon-btn" style={{ color: 'var(--danger)' }} onClick={() => deleteTemplate(tpl.id)}><Trash2 size={14} /></button>
@@ -175,7 +175,7 @@ export function HistoryModal({ pageId, onClose }: { pageId: string; onClose: () 
               <div key={h.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 4px', borderBottom: '1px solid var(--line)' }}>
                 <div style={{ flex: 1 }}>
                   <div style={{ fontWeight: 500 }}>{h.title || t('untitled')}</div>
-                  <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                  <div style={{ fontSize: 11, color: 'var(--muted)' }}>
                     {new Date(h.at).toLocaleString()} · {h.blocks.length} {t('blocksUnit')}
                   </div>
                 </div>

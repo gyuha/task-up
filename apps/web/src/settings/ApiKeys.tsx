@@ -82,7 +82,7 @@ export function ApiKeys() {
         <h2 style={{ margin: '0 0 6px', display: 'flex', alignItems: 'center', gap: 8 }}>
           <KeyRound size={20} /> API Keys
         </h2>
-        <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>
+        <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>
           MCP 호스트(Claude Desktop, Cursor 등)나 외부 도구에서 Task Up 서버에 연결할 때 사용하는 개인 API 키를 발급합니다.
           요청 헤더에 <code>Authorization: Bearer &lt;API_KEY&gt;</code> 또는 <code>X-API-Key: &lt;API_KEY&gt;</code>를 포함해 인증할 수 있습니다.
         </p>
@@ -122,7 +122,7 @@ export function ApiKeys() {
             gap: 10,
           }}
         >
-          <div style={{ fontWeight: 600, fontSize: 14, color: '#1b5e3a' }}>
+          <div style={{ fontWeight: 600, fontSize: 13, color: '#1b5e3a' }}>
             새 API 키가 발급되었습니다 — 이 화면을 닫으면 다시 볼 수 없으니 지금 복사해 두세요.
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -133,7 +133,7 @@ export function ApiKeys() {
                 background: '#fff',
                 border: '1px solid var(--border)',
                 borderRadius: 6,
-                fontSize: 13,
+                fontSize: 12,
                 wordBreak: 'break-all',
               }}
             >
@@ -144,7 +144,7 @@ export function ApiKeys() {
             </button>
           </div>
 
-          <div style={{ fontSize: 12.5, fontWeight: 600, marginTop: 4 }}>MCP 호스트 연결 설정 예시</div>
+          <div style={{ fontSize: 11.5, fontWeight: 600, marginTop: 4 }}>MCP 호스트 연결 설정 예시</div>
           <div style={{ position: 'relative' }}>
             <pre
               style={{
@@ -153,7 +153,7 @@ export function ApiKeys() {
                 background: '#fff',
                 border: '1px solid var(--border)',
                 borderRadius: 6,
-                fontSize: 12,
+                fontSize: 11,
                 overflowX: 'auto',
               }}
             >
@@ -162,7 +162,7 @@ export function ApiKeys() {
             <button
               type="button"
               className="btn"
-              style={{ position: 'absolute', top: 8, right: 8, padding: '3px 8px', fontSize: 12 }}
+              style={{ position: 'absolute', top: 8, right: 8, padding: '3px 8px', fontSize: 11 }}
               onClick={() => void copyText(mcpSnippet, 'mcp')}
             >
               {copied === 'mcp' ? <><Check size={12} /> 복사됨</> : <><Copy size={12} /> JSON 복사</>}
@@ -173,8 +173,8 @@ export function ApiKeys() {
 
       {/* Skills CLI (npx skills) install & configure */}
       <div style={{ border: '1px solid var(--border)', borderRadius: 8, padding: 14, background: '#fff', display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <div style={{ fontWeight: 600, fontSize: 14 }}>Skills CLI (<code>npx skills</code>) 설치 및 설정</div>
-        <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+        <div style={{ fontWeight: 600, fontSize: 13 }}>Skills CLI (<code>npx skills</code>) 설치 및 설정</div>
+        <p className="muted" style={{ margin: 0, fontSize: 12 }}>
           <code>skills.sh</code> 표준 형식으로 이 저장소의 <code>task-up</code> 스킬을 설치하고 발급된 API 키를 연결할 수 있습니다.
         </p>
         <div style={{ position: 'relative' }}>
@@ -185,7 +185,7 @@ export function ApiKeys() {
               background: '#fafafa',
               border: '1px solid var(--border)',
               borderRadius: 6,
-              fontSize: 12,
+              fontSize: 11,
               overflowX: 'auto',
             }}
           >
@@ -194,7 +194,7 @@ export function ApiKeys() {
           <button
             type="button"
             className="btn"
-            style={{ position: 'absolute', top: 8, right: 8, padding: '3px 8px', fontSize: 12 }}
+            style={{ position: 'absolute', top: 8, right: 8, padding: '3px 8px', fontSize: 11 }}
             onClick={() => void copyText(skillsSnippet, 'skills')}
           >
             {copied === 'skills' ? <><Check size={12} /> 복사됨</> : <><Copy size={12} /> 복사</>}
@@ -209,14 +209,14 @@ export function ApiKeys() {
             padding: '10px 14px',
             borderBottom: '1px solid var(--border)',
             fontWeight: 600,
-            fontSize: 13.5,
+            fontSize: 12.5,
             background: '#fafafa',
           }}
         >
           발급된 API 키 ({keys.data?.length ?? 0})
         </div>
         {!keys.data?.length ? (
-          <div className="muted" style={{ padding: 20, textAlign: 'center', fontSize: 13.5 }}>
+          <div className="muted" style={{ padding: 20, textAlign: 'center', fontSize: 12.5 }}>
             아직 발급된 API 키가 없습니다.
           </div>
         ) : (
@@ -232,8 +232,8 @@ export function ApiKeys() {
               }}
             >
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 600, fontSize: 14 }}>{item.name}</div>
-                <div className="muted" style={{ fontSize: 12, display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 2 }}>
+                <div style={{ fontWeight: 600, fontSize: 13 }}>{item.name}</div>
+                <div className="muted" style={{ fontSize: 11, display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 2 }}>
                   <code>{item.prefix}••••••••</code>
                   <span>발급: {new Date(item.createdAt).toLocaleDateString()}</span>
                   <span>마지막 사용: {item.lastUsedAt ? new Date(item.lastUsedAt).toLocaleString() : '사용 기록 없음'}</span>

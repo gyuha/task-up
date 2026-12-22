@@ -39,7 +39,7 @@ export function Preferences({ me }: { me: Account }) {
             <option value="en">English</option>
           </select>
         </label>
-        <p className="muted" style={{ margin: 0, fontSize: 13 }}>{t('languageDesc')}</p>
+        <p className="muted" style={{ margin: 0, fontSize: 12 }}>{t('languageDesc')}</p>
       </section>
       <section className="settings-card">
         <label className="settings-field">

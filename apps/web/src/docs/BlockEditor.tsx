@@ -65,12 +65,12 @@ const SLASH_ITEMS: SlashItem[] = [
   { id: 'callout', section: '기본 블록', type: 'callout', label: '콜아웃', hint: '눈에 띄는 상자', keywords: 'callout note 콜아웃 강조 상자', icon: <Sparkles size={15} /> },
   { id: 'code', section: '기본 블록', type: 'code', label: '코드', hint: '``` 로도 만들 수 있어요', keywords: 'code snippet 코드', icon: <Code2 size={15} /> },
   { id: 'divider', section: '기본 블록', type: 'divider', label: '구분선', hint: '--- 로도 만들 수 있어요', keywords: 'divider hr line separator 구분선 줄', icon: <Minus size={15} /> },
-  { id: 'page', section: '기본 블록', type: 'p', label: '하위 페이지', hint: '이 페이지 아래 새 페이지', keywords: 'page subpage 페이지 하위', icon: <span style={{ fontSize: 13 }}>📄</span>, subpage: true },
+  { id: 'page', section: '기본 블록', type: 'p', label: '하위 페이지', hint: '이 페이지 아래 새 페이지', keywords: 'page subpage 페이지 하위', icon: <span style={{ fontSize: 12 }}>📄</span>, subpage: true },
 
   // 미디어
   { id: 'image', section: '미디어', type: 'image', label: '이미지', hint: '이미지 주소로 삽입', keywords: 'image picture photo img 이미지 사진 그림', icon: <ImageIcon size={15} /> },
   { id: 'bookmark', section: '미디어', type: 'bookmark', label: '웹 북마크', hint: '주소를 북마크 카드로', keywords: 'bookmark web link url 북마크 링크 주소 웹', icon: <Link2 size={15} /> },
-  { id: 'embed', section: '미디어', type: 'embed', label: '임베드', hint: 'YouTube · Figma · 웹 페이지', keywords: 'embed iframe youtube vimeo figma map codepen 임베드 유튜브', icon: <span style={{ fontSize: 13 }}>🌐</span> },
+  { id: 'embed', section: '미디어', type: 'embed', label: '임베드', hint: 'YouTube · Figma · 웹 페이지', keywords: 'embed iframe youtube vimeo figma map codepen 임베드 유튜브', icon: <span style={{ fontSize: 12 }}>🌐</span> },
 
   // 고급 블록
   { id: 'th1', section: '고급 블록', type: 'h1', label: '토글 제목 1', hint: '접고 펼 수 있는 큰 제목', keywords: 'toggle heading h1 토글 제목 접기', icon: <span style={{ fontSize: 11, fontWeight: 700 }}>▸H1</span>, toggleHeading: true },
@@ -79,7 +79,7 @@ const SLASH_ITEMS: SlashItem[] = [
   { id: 'table', section: '고급 블록', type: 'table', label: '단순 표', hint: '행과 열이 있는 표', keywords: 'table grid 표 테이블', icon: <TableIcon size={15} /> },
   { id: 'equation', section: '고급 블록', type: 'equation', label: '수식 (TeX)', hint: '블록 수식', keywords: 'equation math tex 수식 수학', icon: <Sigma size={15} /> },
   { id: 'toc', section: '고급 블록', type: 'toc', label: '목차', hint: '페이지 제목 자동 목차', keywords: 'toc outline 목차', icon: <List size={15} /> },
-  { id: 'breadcrumb', section: '고급 블록', type: 'breadcrumb', label: '이동 경로', hint: '현재 페이지 경로 표시', keywords: 'breadcrumb path 이동 경로', icon: <span style={{ fontSize: 13 }}>🧭</span> },
+  { id: 'breadcrumb', section: '고급 블록', type: 'breadcrumb', label: '이동 경로', hint: '현재 페이지 경로 표시', keywords: 'breadcrumb path 이동 경로', icon: <span style={{ fontSize: 12 }}>🧭</span> },
 
   // 데이터베이스
   { id: 'db-table', section: '데이터베이스', type: 'database', label: '표 보기', hint: '인라인 데이터베이스', keywords: 'database table db 데이터베이스 표 테이블 디비', icon: <Database size={15} />, dbView: 'table' },
@@ -91,7 +91,7 @@ const SLASH_ITEMS: SlashItem[] = [
   { id: 'db-chart', section: '데이터베이스', type: 'database', label: '차트 보기', hint: '막대·선·도넛 차트', keywords: 'database chart graph db 데이터베이스 차트 그래프', icon: <Database size={15} />, dbView: 'chart' },
   { id: 'db-form', section: '데이터베이스', type: 'database', label: '양식 보기', hint: '입력 양식으로 행 추가', keywords: 'database form survey db 데이터베이스 양식 폼 설문', icon: <Database size={15} />, dbView: 'form' },
   { id: 'db-feed', section: '데이터베이스', type: 'database', label: '피드 보기', hint: '카드 피드 데이터베이스', keywords: 'database feed db 데이터베이스 피드', icon: <Database size={15} />, dbView: 'feed' },
-  { id: 'db-page', section: '데이터베이스', type: 'database', label: '데이터베이스 - 전체 페이지', hint: '새 페이지로 만드는 표', keywords: 'database full page db 데이터베이스 전체 페이지', icon: <span style={{ fontSize: 13 }}>🗂️</span>, fullPageDb: true },
+  { id: 'db-page', section: '데이터베이스', type: 'database', label: '데이터베이스 - 전체 페이지', hint: '새 페이지로 만드는 표', keywords: 'database full page db 데이터베이스 전체 페이지', icon: <span style={{ fontSize: 12 }}>🗂️</span>, fullPageDb: true },
 ];
 
 export function BlockEditor({ page, readOnly = false }: { page: OffidiaPage; readOnly?: boolean }) {
@@ -438,7 +438,7 @@ export function BlockEditor({ page, readOnly = false }: { page: OffidiaPage; rea
                       value={block.lang || 'typescript'}
                       disabled={readOnly}
                       onChange={(e) => mutateBlock(block.id, (b) => { b.lang = e.target.value; })}
-                      style={{ border: 0, background: 'transparent', color: 'inherit', fontSize: 12 }}
+                      style={{ border: 0, background: 'transparent', color: 'inherit', fontSize: 11 }}
                     >
                       {['typescript', 'javascript', 'python', 'bash', 'json', 'html', 'css', 'sql', 'markdown', 'plain'].map((l) => (
                         <option key={l} value={l}>{l}</option>
@@ -484,7 +484,7 @@ export function BlockEditor({ page, readOnly = false }: { page: OffidiaPage; rea
                       value={block.src ?? ''}
                       placeholder="Paste image URL…"
                       onChange={(e) => mutateBlock(block.id, (b) => { b.src = e.target.value; }, false)}
-                      style={{ width: '100%', marginTop: 4, padding: '5px 8px', border: '1px solid var(--line)', borderRadius: 5, background: 'var(--side)', color: 'var(--fg)', fontSize: 13 }}
+                      style={{ width: '100%', marginTop: 4, padding: '5px 8px', border: '1px solid var(--line)', borderRadius: 5, background: 'var(--side)', color: 'var(--fg)', fontSize: 12 }}
                     />
                   )}
                 </div>
@@ -493,7 +493,7 @@ export function BlockEditor({ page, readOnly = false }: { page: OffidiaPage; rea
                   {block.url ? (
                     <a className="of-b-bookmark" href={block.url} target="_blank" rel="noreferrer">
                       <span style={{ fontWeight: 500 }}>{block.title || block.url}</span>
-                      <span style={{ fontSize: 12, color: 'var(--muted)' }}>{block.url}</span>
+                      <span style={{ fontSize: 11, color: 'var(--muted)' }}>{block.url}</span>
                     </a>
                   ) : null}
                   {!readOnly && (
@@ -501,12 +501,12 @@ export function BlockEditor({ page, readOnly = false }: { page: OffidiaPage; rea
                       value={block.url ?? ''}
                       placeholder="Paste link URL (https://…)"
                       onChange={(e) => mutateBlock(block.id, (b) => { b.url = e.target.value; }, false)}
-                      style={{ width: '100%', padding: '5px 8px', border: '1px solid var(--line)', borderRadius: 5, background: 'var(--side)', color: 'var(--fg)', fontSize: 13 }}
+                      style={{ width: '100%', padding: '5px 8px', border: '1px solid var(--line)', borderRadius: 5, background: 'var(--side)', color: 'var(--fg)', fontSize: 12 }}
                     />
                   )}
                 </div>
               ) : block.type === 'toc' ? (
-                <div style={{ padding: '8px 12px', background: 'var(--side)', borderRadius: 6, fontSize: 13 }}>
+                <div style={{ padding: '8px 12px', background: 'var(--side)', borderRadius: 6, fontSize: 12 }}>
                   <div style={{ fontWeight: 600, marginBottom: 4, color: 'var(--muted)' }}>Table of Contents</div>
                   {page.blocks.filter((b) => b.type === 'h1' || b.type === 'h2' || b.type === 'h3').map((h) => (
                     <div
@@ -554,7 +554,7 @@ export function BlockEditor({ page, readOnly = false }: { page: OffidiaPage; rea
                       {block.open ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
                     </button>
                   )}
-                  {block.type === 'callout' && <span style={{ fontSize: 18, lineHeight: 1.3 }}>{block.icon || '💡'}</span>}
+                  {block.type === 'callout' && <span style={{ fontSize: 17, lineHeight: 1.3 }}>{block.icon || '💡'}</span>}
 
                   <EditableBlock
                     block={block}
@@ -612,7 +612,7 @@ export function BlockEditor({ page, readOnly = false }: { page: OffidiaPage; rea
                   >
                     <span style={{ width: 22, display: 'inline-flex', justifyContent: 'center', color: 'var(--muted)' }}>{item.icon}</span>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 13.5, lineHeight: 1.25 }}>{item.label}</div>
+                      <div style={{ fontSize: 12.5, lineHeight: 1.25 }}>{item.label}</div>
                       <div style={{ fontSize: 11.5, color: 'var(--faint)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.hint}</div>
                     </div>
                   </button>

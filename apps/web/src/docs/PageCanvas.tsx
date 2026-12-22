@@ -107,7 +107,7 @@ export function PageCanvas({ page, compact = false }: { page: OffidiaPage; compa
 
           {/* Database row properties if this page is a row inside a database */}
           {parentDb?.db && (
-            <div style={{ display: 'grid', gridTemplateColumns: '130px 1fr', gap: '6px 12px', padding: '10px 0 14px', borderBottom: '1px solid var(--line)', marginBottom: 14, fontSize: 13.5 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '130px 1fr', gap: '6px 12px', padding: '10px 0 14px', borderBottom: '1px solid var(--line)', marginBottom: 14, fontSize: 12.5 }}>
               {parentDb.db.props.filter((pr) => pr.type !== 'title').map((pr) => {
                 const val = page.props?.[pr.id];
                 return (
