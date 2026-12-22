@@ -28,6 +28,12 @@ class NameDto {
   @trim @IsString() @IsNotEmpty() @MaxLength(100) name: string;
 }
 
+/** 접두어가 다른 Space와 겹쳐 DB의 유일 제약에 걸린 오류를 409로 바꾼다. */
+const prefixTaken = (error: unknown): never => {
+  const code = (error as { driverError?: { code?: string }; code?: string }).driverError?.code ?? (error as { code?: string }).code;
+  throw code?.startsWith('SQLITE_CONSTRAINT') ? new ConflictException('Prefix already in use') : error;
+};
+
 const PREFIX_RULE = /^[A-Z]{2,6}$/;
 const PREFIX_MESSAGE = 'prefix must be 2-6 uppercase letters (A-Z)';
 
@@ -128,7 +134,8 @@ export class SpacesService {
   /** 만든 사람은 그 Space의 관리자가 된다. */
   async create(dto: SpaceDto, creatorId?: number) {
     if (dto.prefix) await this.assertPrefixFree(dto.prefix);
-    const space = await this.spaces.save({ name: dto.name, color: dto.color ?? '#5a43d6', prefix: dto.prefix ?? null });
+    // 확인과 저장 사이에 같은 접두어가 끼어들어도 DB의 유일 제약이 막으므로, 그 오류도 중복으로 답한다.
+    const space = await this.spaces.save({ name: dto.name, color: dto.color ?? '#5a43d6', prefix: dto.prefix ?? null }).catch(prefixTaken);
     if (creatorId !== undefined) await this.access.addCreator(space.id, creatorId);
     await this.statuses.insert(
       DEFAULT_STATUSES.map(([name, color, type], position) => ({ spaceId: space.id, name, color, type, position })),
@@ -159,7 +166,7 @@ export class SpacesService {
       let seq = space.taskSeq;
       for (const { id } of tasks) await tx.update(Task, id, { key: `${prefix}-${++seq}` });
       await tx.update(Space, spaceId, { prefix, taskSeq: seq });
-    });
+    }).catch(prefixTaken);
     this.live.changed();
   }
 

@@ -304,8 +304,12 @@ test('Space를 만들 때 대문자 접두어를 정하면 태스크 ID가 POT-1
   await page.getByRole('button', { name: 'New Space' }).first().click();
   await dialog.getByLabel('Name', { exact: true }).fill('Another');
   await dialog.getByLabel('ID prefix').fill('POT');
-  await dialog.getByRole('button', { name: 'Save' }).click();
+  // 이미 쓰는 접두어는 입력하는 즉시 알리고, 만들 수 없다.
   await expect(dialog.getByRole('alert')).toHaveText('This prefix is already used by another Space.');
+  await expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled();
+  await dialog.getByLabel('ID prefix').fill('POTT');
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Save' })).toBeEnabled();
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   // 태스크 ID가 목록에 보이고, 상세에서 누르면 복사된다. 주소에도 ID를 쓴다.
   const list = space.lists[0];

@@ -769,3 +769,20 @@ describe('Space 접두어와 태스크 ID', () => {
     for (const id of [from.id, to.id]) await alice.delete(`/api/spaces/${id}`).expect(204);
   });
 });
+
+describe('Space 접두어 중복', () => {
+  it('같은 접두어로 동시에 만들어도 하나만 만들어지고 나머지는 409다(500이 아니다)', async () => {
+    const results = await Promise.all(Array.from({ length: 4 }, (_, i) => alice.post('/api/spaces').send({ name: `Race ${i}`, prefix: 'RCE' })));
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409, 409, 409]);
+    const made = (await alice.get('/api/spaces')).body.filter((s: any) => s.prefix === 'RCE');
+    expect(made).toHaveLength(1);
+    // 접두어를 나중에 정하는 쪽도 같은 규칙이다.
+    const late = (await alice.post('/api/spaces').send({ name: 'Late' }).expect(201)).body;
+    await alice.post(`/api/spaces/${late.id}/prefix`).send({ prefix: 'RCE' }).expect(409);
+    await alice.delete(`/api/spaces/${late.id}`).expect(204);
+    await alice.delete(`/api/spaces/${made[0].id}`).expect(204);
+    // 지우면 그 접두어를 다시 쓸 수 있다.
+    const again = (await alice.post('/api/spaces').send({ name: 'Again', prefix: 'RCE' }).expect(201)).body;
+    await alice.delete(`/api/spaces/${again.id}`).expect(204);
+  });
+});

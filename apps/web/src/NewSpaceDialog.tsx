@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ApiError, api, queryClient } from './api';
 import { tr } from './i18n';
-import { PREFIX_PATTERN, PrefixField, suggestPrefix } from './PrefixField';
+import { PREFIX_PATTERN, PrefixField, suggestPrefix, usePrefixTaken } from './PrefixField';
 import { Dialog } from './ui';
 
 /** 새 Space: 이름과 태스크 ID 접두어를 정한다. 접두어는 만든 뒤에 바꿀 수 없다. */
@@ -11,7 +11,8 @@ export function NewSpaceDialog({ close }: { close: () => void }) {
   const [edited, setEdited] = useState(false); // 직접 고친 뒤에는 이름을 바꿔도 접두어를 건드리지 않는다.
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const ready = name.trim() !== '' && PREFIX_PATTERN.test(prefix) && !busy;
+  const taken = usePrefixTaken(prefix);
+  const ready = name.trim() !== '' && PREFIX_PATTERN.test(prefix) && !taken && !busy;
   const submit = async () => {
     if (!ready) return;
     setBusy(true);

@@ -4,7 +4,7 @@ import { ApiError, useMe, useSend, useSpaces, useUsers, type Space, type SpaceRo
 import { Avatar, Popover, SPACE_ICONS, SpaceBadge } from '../ui';
 import { FieldEditor } from '../FieldEditor';
 import { trf, trv, useI18n } from '../i18n';
-import { PREFIX_PATTERN, PrefixField, suggestPrefix } from '../PrefixField';
+import { PREFIX_PATTERN, PrefixField, suggestPrefix, usePrefixTaken } from '../PrefixField';
 import { StatusEditor } from '../StatusEditor';
 
 type Editing = { kind: 'fields' | 'statuses'; spaceId: number } | null;
@@ -48,6 +48,7 @@ function PrefixRow({ space }: { space: Space }) {
   const { t } = useI18n();
   const [prefix, setPrefix] = useState(suggestPrefix(space.name));
   const [error, setError] = useState('');
+  const taken = usePrefixTaken(prefix);
   if (space.prefix) {
     return (
       <div className="settings-row">
@@ -67,7 +68,7 @@ function PrefixRow({ space }: { space: Space }) {
       <div>{t('prefix')} <span className="muted">{t('prefixNotSet')}</span></div>
       <div className="settings-row">
         <PrefixField value={prefix} onChange={setPrefix} />
-        <button className="btn" disabled={!PREFIX_PATTERN.test(prefix) || send.isPending} aria-label={trf('setPrefixOf', space.name)} onClick={save}>{t('setPrefix')}</button>
+        <button className="btn" disabled={!PREFIX_PATTERN.test(prefix) || taken || send.isPending} aria-label={trf('setPrefixOf', space.name)} onClick={save}>{t('setPrefix')}</button>
       </div>
       {error && <p className="form-error" role="alert">{error}</p>}
     </div>
