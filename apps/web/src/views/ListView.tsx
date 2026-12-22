@@ -4,6 +4,7 @@ import { taskRef, type Patch, type Task } from '../api';
 import { BulkBar } from '../BulkBar';
 import { useList } from '../context';
 import { copyTaskId } from '../clipboard';
+import { startTaskDrag } from '../taskDrag';
 import { tr, useI18n } from '../i18n';
 import { BlockedIcon } from '../Dependencies';
 import { InlineCreate } from '../CreateTask';
@@ -120,7 +121,7 @@ function Row({ task, drop, ...selection }: { task: Task; drop?: object } & Selec
     <>
       <div
         className={`list-grid row ${task.parentId ? 'sub' : ''} ${isSelected ? 'selected' : ''} ${task.archived ? 'archived' : ''}`} data-task={task.title} {...drop}
-        draggable={!!drop} onDragStart={(e) => e.dataTransfer.setData('text/plain', String(task.id))}
+        draggable={!!drop} onDragStart={(e) => startTaskDrag(e, task, space.id)}
         onClick={() => openTask(task.id)}
       >
         <div className="name">

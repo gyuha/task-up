@@ -4,6 +4,7 @@ import { useSend, type Status, type Task } from '../api';
 import { BulkBar } from '../BulkBar';
 import { useList } from '../context';
 import { copyTaskId } from '../clipboard';
+import { startTaskDrag } from '../taskDrag';
 import { tr, trf, useI18n } from '../i18n';
 import { BlockedIcon } from '../Dependencies';
 import { InlineCreate } from '../CreateTask';
@@ -129,7 +130,7 @@ function Card({ task, selected, toggle }: { task: Task } & Selection) {
   return (
     <article
       className={`card ${task.archived ? 'archived' : ''} ${selected.includes(task.id) ? 'selected' : ''}`} data-id={task.id} data-task={task.title} draggable
-      onDragStart={(e) => e.dataTransfer.setData('text/plain', String(task.id))} onClick={() => openTask(task.id)}
+      onDragStart={(e) => startTaskDrag(e, task, space.id)} onClick={() => openTask(task.id)}
     >
       <input
         type="checkbox" className="select-card" aria-label={`Select ${task.title}`} checked={selected.includes(task.id)}

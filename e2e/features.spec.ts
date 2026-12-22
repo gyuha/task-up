@@ -398,3 +398,25 @@ test('Space의 설정 버튼은 탭으로 나뉜 팝업을 열고, 설정의 Spa
   await row.getByRole('button', { name: `Delete ${space.name}` }).click();
   await expect(row).toHaveCount(0);
 });
+
+test('태스크를 같은 Space의 다른 리스트로 끌어 놓으면 옮겨지고, 다른 Space의 리스트는 받지 않는다', async ({ page }) => {
+  const { space, listId, post } = await openList(page, 'list', [{ title: '옮길 일' }, { title: '보드에서 옮길 일' }]);
+  const second = await post(`spaces/${space.id}/lists`, { name: '둘째 리스트' });
+  const other = await post('spaces', { name: `Other ${space.id}` });
+  const otherList = (await (await page.request.get('/api/spaces')).json()).find((s: any) => s.id === other.id).lists[0];
+  await page.reload();
+  const titles = async (id: number) => (await (await page.request.get(`/api/lists/${id}/tasks`)).json()).map((t: any) => t.title).sort();
+  const link = (code: string) => page.locator(`.side-list a[href^="/l/${code}/"]`);
+  // 다른 Space의 리스트에는 놓을 수 없다.
+  await page.locator('[data-task="옮길 일"] .title').dragTo(link(otherList.code));
+  // 같은 Space의 리스트에 놓으면 옮겨진다(제목을 잡고 끌어도 된다).
+  await page.locator('[data-task="옮길 일"] .title').dragTo(link(second.code));
+  await expect.poll(() => titles(second.id)).toEqual(['옮길 일']);
+  await expect(page.locator('[data-task="옮길 일"]')).toHaveCount(0);
+  expect(await titles(otherList.id)).toEqual([]);
+  // 보드 카드도 같다.
+  await page.goto(page.url().replace(/\/list$/, '/board'));
+  await page.locator('[data-task="보드에서 옮길 일"]').dragTo(link(second.code));
+  await expect.poll(() => titles(second.id)).toEqual(['보드에서 옮길 일', '옮길 일']);
+  expect(await titles(listId)).toEqual([]);
+});

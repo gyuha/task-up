@@ -4,6 +4,7 @@ import { Link, NavLink, Outlet, useMatch, useNavigate, useParams, useSearchParam
 import { useSend, useSpaces, useWorkspace, type Space, type TaskList, type Account } from './api';
 import { Menu, MenuItem } from './fields';
 import { trf, useI18n } from './i18n';
+import { listDropTarget } from './taskDrag';
 import { useConnection, useLive } from './live';
 import { SettingsNav } from './settings/SettingsPage';
 import { NewSpaceDialog } from './NewSpaceDialog';
@@ -84,7 +85,7 @@ export function Shell({ me }: { me: Account }) {
               </div>
               <div className="side-lists">
                 {space.lists.map((list) => (
-                  <div key={list.id} className="side-list">
+                  <div key={list.id} className="side-list" {...(space.myRole !== 'viewer' && listDropTarget(space.id, list.id, (id) => send.mutate(['PATCH', `tasks/${id}/list`, { listId: list.id }])))}>
                     <NavLink to={`/l/${list.code}/${view}`} className={listId === list.code || listId === String(list.id) ? 'on' : ''}>
                       <ListChecks size={15} /><span className="ellipsis grow">{list.name}</span>
                       <span className="count">{list.taskCount}</span>
