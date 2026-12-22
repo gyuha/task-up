@@ -1,11 +1,11 @@
-import { CircleDashed, ListPlus, Settings, Trash2 } from 'lucide-react';
+import { Settings, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { ApiError, useMe, useSend, useSpaces, useUsers, type Space, type SpaceRole, type Tag } from '../api';
 import { Avatar, Dialog, Popover, SPACE_ICONS, SpaceBadge } from '../ui';
-import { FieldEditor } from '../FieldEditor';
+import { FieldList } from '../FieldEditor';
 import { trf, trv, useI18n } from '../i18n';
 import { PREFIX_PATTERN, PrefixField, suggestPrefix, usePrefixTaken } from '../PrefixField';
-import { StatusEditor } from '../StatusEditor';
+import { StatusList } from '../StatusEditor';
 
 /** Space 목록. 각 Space의 설정은 팝업으로 연다(사이드바의 Space 메뉴와 같은 팝업). */
 export function Spaces() {
@@ -37,20 +37,26 @@ export function Spaces() {
   );
 }
 
-const SETTING_TABS = { general: 'general', workflow: 'spaceTabWorkflow', members: 'spaceMembers', tags: 'tags' } as const;
+const SETTING_TABS = { general: 'general', statuses: 'statuses', fields: 'spaceTabFields', members: 'spaceMembers', tags: 'tags', delete: 'delete' } as const;
 type SettingTab = keyof typeof SETTING_TABS;
 
-/** Space 하나의 설정 팝업: 이름·색·아이콘, ID 접두어, 상태, 필드, 멤버, 태그. 관리자가 아니면 읽기만 한다. */
+/** Space 하나의 설정 팝업. 이름·색·접두어, 상태, 필드, 멤버, 태그, 삭제를 탭으로 나눈다. 관리자가 아니면 읽기만 한다. */
 export function SpaceSettingsDialog({ spaceId, close }: { spaceId: number; close: () => void }) {
   const space = useSpaces().data?.find((s) => s.id === spaceId);
+  const send = useSend();
   const { t } = useI18n();
-  const [editing, setEditing] = useState<'fields' | 'statuses' | null>(null);
   const [tab, setTab] = useState<SettingTab>('general');
   if (!space) return null;
+  const admin = space.myRole === 'admin';
+  const tabs = (Object.keys(SETTING_TABS) as SettingTab[]).filter((key) => admin || key !== 'delete');
+  const remove = () => {
+    if (confirm(trf('confirmDeleteAll', space.name))) send.mutate(['DELETE', `spaces/${space.id}`], { onSuccess: close });
+  };
+  const summary = (label: string, count: number) => <div className="settings-row"><span className="grow">{label} <span className="count">{count}</span></span></div>;
   return (
     <Dialog title={trf('settingsOf', space.name)} close={close}>
       <div className="space-tabs" role="tablist">
-        {(Object.keys(SETTING_TABS) as SettingTab[]).map((key) => (
+        {tabs.map((key) => (
           <button key={key} type="button" role="tab" id={`space-tab-${key}`} aria-selected={key === tab} aria-controls="space-tabpanel" onClick={() => setTab(key)}>{t(SETTING_TABS[key])}</button>
         ))}
       </div>
@@ -61,24 +67,18 @@ export function SpaceSettingsDialog({ spaceId, close }: { spaceId: number; close
             <PrefixRow space={space} />
           </>
         )}
-        {tab === 'workflow' && (
-          <>
-            <div className="settings-row">
-              <span className="grow">{t('statuses')} <span className="count">{space.statuses.length}</span></span>
-              {space.myRole === 'admin' && <button className="btn" aria-label={trf('editStatusesOf', space.name)} onClick={() => setEditing('statuses')}><CircleDashed size={14} /> {t('editStatuses')}</button>}
-            </div>
-            <div className="settings-row">
-              <span className="grow">{t('customFields')} <span className="count">{space.fields.length}</span></span>
-              {space.myRole === 'admin' && <button className="btn" aria-label={trf('editFieldsOf', space.name)} onClick={() => setEditing('fields')}><ListPlus size={14} /> {t('editFields')}</button>}
-            </div>
-          </>
-        )}
+        {tab === 'statuses' && (admin ? <div><StatusList spaceId={space.id} /></div> : summary(t('statuses'), space.statuses.length))}
+        {tab === 'fields' && (admin ? <div><FieldList spaceId={space.id} /></div> : summary(t('customFields'), space.fields.length))}
         {tab === 'members' && <Members space={space} />}
         {tab === 'tags' && <Tags space={space} />}
+        {tab === 'delete' && admin && (
+          <>
+            <p className="muted">{trf('deleteSpaceHelp', space.name)}</p>
+            <div><button type="button" className="btn danger-btn" aria-label={trf('deleteName', space.name)} onClick={remove}><Trash2 size={14} /> {t('deleteSpace')}</button></div>
+          </>
+        )}
       </div>
       <div className="dialog-actions"><button type="button" className="btn" onClick={close}>{t('tm_close')}</button></div>
-      {editing === 'statuses' && <StatusEditor spaceId={space.id} close={() => setEditing(null)} />}
-      {editing === 'fields' && <FieldEditor spaceId={space.id} close={() => setEditing(null)} />}
     </Dialog>
   );
 }

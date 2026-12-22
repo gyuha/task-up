@@ -367,19 +367,22 @@ test('접두어가 없던 Space는 설정에서 한 번 정하면 있던 태스�
   expect((await post(`lists/${listId}/tasks`, { title: '새 태스크' })).key).toBe('OLD-3');
 });
 
-test('Space 메뉴의 설정은 팝업으로 열리고, 설정의 Space 목록에서 같은 팝업을 열거나 삭제한다', async ({ page }) => {
+test('Space의 설정 버튼은 탭으로 나뉜 팝업을 열고, 설정의 Space 목록에서 같은 팝업을 열거나 삭제한다', async ({ page }) => {
   const { space } = await openList(page, 'list', [{ title: '팝업 확인' }]);
-  await page.getByRole('button', { name: `Space menu: ${space.name}` }).click();
-  await page.getByRole('button', { name: 'Space settings' }).click();
+  await page.getByRole('button', { name: `Settings of ${space.name}` }).click();
   const popup = page.getByRole('dialog', { name: `Settings of ${space.name}` });
-  // 항목은 탭으로 나뉘고, 처음에는 일반 탭이 열린다.
+  await expect(popup.getByRole('tab')).toHaveText(['General', 'Statuses', 'Fields', 'Members', 'Tags', 'Delete']);
   await expect(popup.getByRole('tab', { name: 'General' })).toHaveAttribute('aria-selected', 'true');
-  await expect(popup.getByRole('button', { name: `Edit statuses of ${space.name}` })).toHaveCount(0);
-  await popup.getByRole('tab', { name: 'Statuses & fields' }).click();
-  await popup.getByRole('button', { name: `Edit statuses of ${space.name}` }).click();
-  await expect(page.getByRole('dialog', { name: `Statuses in ${space.name}` })).toBeVisible();
-  await page.keyboard.press('Escape'); // 위에 뜬 창만 닫힌다.
-  await expect(popup).toBeVisible();
+  // 상태와 필드는 각자의 탭에서 바로 고친다.
+  await popup.getByRole('tab', { name: 'Statuses' }).click();
+  await expect(popup.getByLabel('Name of 할일')).toBeVisible();
+  await popup.getByLabel('Add Active status').fill('검수');
+  await page.keyboard.press('Enter');
+  await expect(popup.getByLabel('Name of 검수')).toBeVisible();
+  await popup.getByRole('tab', { name: 'Fields' }).click();
+  await popup.getByLabel('New field name').fill('고객사');
+  await popup.getByRole('button', { name: 'Add field' }).click();
+  await expect(popup.getByLabel('Field name: 고객사')).toBeVisible();
   await popup.getByRole('button', { name: 'Close' }).click();
   await expect(popup).toHaveCount(0);
   // 설정의 Spaces는 목록이고, 설정과 삭제를 할 수 있다.

@@ -8,13 +8,25 @@ const TYPES = ['open', 'active', 'done', 'closed'];
 
 export function StatusEditor({ spaceId, close }: { spaceId: number; close: () => void }) {
   const space = useSpaces().data?.find((s) => s.id === spaceId);
+  if (!space) return null;
+  return (
+    <Dialog title={trf('statusesIn', space.name)} close={close}>
+      <StatusList spaceId={spaceId} />
+      <div className="dialog-actions"><button className="btn primary" onClick={close}>{tr('done')}</button></div>
+    </Dialog>
+  );
+}
+
+/** Space의 상태 목록을 고친다. 팝업(StatusEditor)과 Space 설정의 상태 탭이 쓴다. */
+export function StatusList({ spaceId }: { spaceId: number }) {
+  const space = useSpaces().data?.find((s) => s.id === spaceId);
   const send = useSend();
   const [deleting, setDeleting] = useState<Status | null>(null);
   if (!space) return null;
   const { statuses } = space;
   const patch = (s: Status, body: object) => send.mutate(['PATCH', `statuses/${s.id}`, body]);
   return (
-    <Dialog title={trf('statusesIn', space.name)} close={close}>
+    <>
       {TYPES.map((type) => {
         const label = tr(`st_${type}`);
         const group = statuses.filter((s) => s.type === type);
@@ -46,9 +58,8 @@ export function StatusEditor({ spaceId, close }: { spaceId: number; close: () =>
           </section>
         );
       })}
-      <div className="dialog-actions"><button className="btn primary" onClick={close}>{tr('done')}</button></div>
       {deleting && <DeleteStatus status={deleting} others={statuses.filter((s) => s.id !== deleting.id)} close={() => setDeleting(null)} />}
-    </Dialog>
+    </>
   );
 }
 

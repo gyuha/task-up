@@ -125,13 +125,10 @@ test('설정: 내 정보와 비밀번호, Space의 태그를 관리한다', asyn
   page.once('dialog', (d) => d.accept());
   await card.getByRole('button', { name: 'Delete tag blocker' }).click();
   await expect(card.getByLabel('Name of tag blocker')).toHaveCount(0);
-  await card.getByRole('tab', { name: 'Statuses & fields' }).click();
-  await card.getByRole('button', { name: `Edit statuses of ${space.name}` }).click();
-  await expect(page.getByRole('dialog', { name: `Statuses in ${space.name}` })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await card.getByRole('button', { name: `Edit fields of ${space.name}` }).click();
-  await expect(page.getByRole('dialog', { name: `Fields in ${space.name}` })).toBeVisible();
-  await page.keyboard.press('Escape');
+  await card.getByRole('tab', { name: 'Statuses' }).click();
+  await expect(card.getByLabel('Name of 할일')).toBeVisible();
+  await card.getByRole('tab', { name: 'Fields' }).click();
+  await expect(card.getByLabel('New field name')).toBeVisible();
   await card.getByRole('button', { name: 'Close' }).click();
   await page.locator('.rail').getByRole('link', { name: 'Space' }).click();
   await expect(page.getByRole('navigation', { name: 'Views' })).toBeVisible();

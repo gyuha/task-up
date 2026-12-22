@@ -9,6 +9,18 @@ const OPTION_COLORS = ['#d9e2fc', '#ddf3e4', '#ffd3a4', '#fbd8e7', '#fff152', '#
 
 export function FieldEditor({ spaceId, close }: { spaceId: number; close: () => void }) {
   const space = useSpaces().data?.find((s) => s.id === spaceId);
+  if (!space) return null;
+  return (
+    <Dialog title={trf('fieldsIn', space.name)} close={close}>
+      <FieldList spaceId={spaceId} />
+      <div className="dialog-actions"><button className="btn primary" onClick={close}>{tr('done')}</button></div>
+    </Dialog>
+  );
+}
+
+/** Space의 사용자 정의 필드를 고친다. 팝업(FieldEditor)과 Space 설정의 필드 탭이 쓴다. */
+export function FieldList({ spaceId }: { spaceId: number }) {
+  const space = useSpaces().data?.find((s) => s.id === spaceId);
   const send = useSend();
   const [name, setName] = useState('');
   const [type, setType] = useState<FieldType>('text');
@@ -26,7 +38,7 @@ export function FieldEditor({ spaceId, close }: { spaceId: number; close: () => 
     if (confirm(trf('confirmDeleteField', f.name))) send.mutate(['DELETE', `fields/${f.id}`]);
   };
   return (
-    <Dialog title={trf('fieldsIn', space.name)} close={close}>
+    <>
       <p className="muted">{tr('fieldsHelp')}</p>
       {fields.length === 0 && <p className="field-empty muted">{tr('noFields')}</p>}
       {fields.map((f, i) => {
@@ -60,8 +72,7 @@ export function FieldEditor({ spaceId, close }: { spaceId: number; close: () => 
         </select>
         <button className="btn primary" disabled={!name.trim()}>{tr('addField')}</button>
       </form>
-      <div className="dialog-actions"><button className="btn primary" onClick={close}>{tr('done')}</button></div>
-    </Dialog>
+    </>
   );
 }
 

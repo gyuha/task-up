@@ -42,8 +42,9 @@ test('Space와 List를 만들고 이름을 바꾸고 지운다', async ({ page }
 
   page.on('dialog', (d) => d.accept());
   await page.getByText(name).first().hover();
-  await page.getByRole('button', { name: `Space menu: ${name}` }).click();
-  await page.getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('button', { name: `Settings of ${name}` }).click();
+  await page.getByRole('tab', { name: 'Delete' }).click();
+  await page.getByRole('button', { name: `Delete ${name}` }).click();
   await expect(page.getByRole('link', { name: /^Sprint 1/ })).toHaveCount(0);
   await expect(page.locator('.crumbs')).not.toContainText(name);
 });
