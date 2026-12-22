@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { openList } from './helpers';
 
 const editorOf = (page: Page) => page.getByRole('textbox', { name: 'Description' });
@@ -537,4 +537,79 @@ test('/ 메뉴는 상하좌우 방향키로 2열 배치를 따라 움직인다',
   await expect(sub.locator('[aria-selected="true"]')).toHaveText(/3 Columns/);
   await page.keyboard.press('ArrowLeft');
   await expect(menu(page)).toBeVisible();
+});
+
+/** 이미지 파일 하나를 담은 DataTransfer */
+const imageTransfer = (page: Page, name: string) => page.evaluateHandle((fileName) => {
+  const data = new DataTransfer();
+  const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpjPQAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
+  data.items.add(new File([bytes], fileName, { type: 'image/png' }));
+  return data;
+}, name);
+
+/** 놓는 위치가 있어야 편집기가 받으므로 가운데 좌표를 함께 보낸다. */
+async function dropOn(target: Locator, dataTransfer: Awaited<ReturnType<typeof imageTransfer>>) {
+  const box = (await target.boundingBox())!;
+  await target.dispatchEvent('drop', { dataTransfer, clientX: box.x + 20, clientY: box.y + 20 });
+}
+
+test('첨부 파일을 설명으로 끌어다 놓으면 첨부가 늘지 않고, 닫았다 열어도 이미지가 남는다', async ({ page }) => {
+  const { created } = await openList(page, 'list', [{ title: '첨부 끌기' }]);
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpjPQAAAABJRU5ErkJggg==', 'base64');
+  expect((await page.request.post(`/api/tasks/${created[0].id}/attachments`, { multipart: { file: { name: 'receipt.png', mimeType: 'image/png', buffer: png } } })).status()).toBe(201);
+  await page.reload();
+  await page.getByText('첨부 끌기').click();
+  const modal = page.getByRole('dialog', { name: '첨부 끌기' });
+  const description = modal.getByRole('textbox', { name: 'Description' });
+  const files = modal.getByRole('region', { name: 'Attachments' });
+  // Chrome은 페이지 안의 이미지를 끌면 그 이미지를 파일로도 넘긴다. 같은 모양의 DataTransfer로 흉내 낸다.
+  const transfer = await imageTransfer(page, 'receipt.png');
+  await files.getByRole('img', { name: 'receipt.png' }).dispatchEvent('dragstart', { dataTransfer: transfer });
+  await dropOn(description, transfer);
+  await expect(description.getByRole('img', { name: 'receipt.png' })).toBeVisible();
+  await modal.getByRole('button', { name: 'Close' }).click();
+  await expect(modal).toHaveCount(0);
+  await page.getByText('첨부 끌기').click();
+  await expect(description.getByRole('img', { name: 'receipt.png' })).toBeVisible();
+  await expect(files.locator('.file')).toHaveCount(1);
+});
+
+test('바깥의 이미지 파일을 설명에 놓으면 첨부되고, 닫았다 열어도 이미지가 남는다', async ({ page }) => {
+  await openList(page, 'list', [{ title: '파일 놓기' }]);
+  await page.getByText('파일 놓기').click();
+  const modal = page.getByRole('dialog', { name: '파일 놓기' });
+  const description = modal.getByRole('textbox', { name: 'Description' });
+  await dropOn(description, await imageTransfer(page, 'outside.png'));
+  await expect(description.getByRole('img', { name: 'outside.png' })).toBeVisible();
+  await modal.getByRole('button', { name: 'Close' }).click();
+  await expect(modal).toHaveCount(0);
+  await page.getByText('파일 놓기').click();
+  await expect(description.getByRole('img', { name: 'outside.png' })).toBeVisible();
+});
+
+test('편집기를 누르지 않고 바깥 파일 여러 개를 놓아도 모두 올라가고 원본 그대로 저장된다', async ({ page }) => {
+  const { created } = await openList(page, 'list', [{ title: '여러 파일' }]);
+  await page.getByText('여러 파일').click();
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpjPQAAAABJRU5ErkJggg==';
+  const transfer = await page.evaluateHandle((base64) => {
+    const data = new DataTransfer();
+    data.items.add(new File([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], '영수증.png', { type: 'image/png' }));
+    data.items.add(new File(['안녕하세요'], '메모.txt', { type: 'text/plain' }));
+    return data;
+  }, png);
+  const description = page.getByRole('dialog', { name: '여러 파일' }).getByRole('textbox', { name: 'Description' });
+  await dropOn(description, transfer);
+  await expect(description.getByRole('img', { name: '영수증.png' })).toBeVisible();
+  await expect(description.getByRole('link', { name: '메모.txt' })).toBeVisible();
+  await page.getByRole('button', { name: 'Close' }).click();
+  await page.reload();
+  await page.getByText('여러 파일').click();
+  await expect(description.getByRole('img', { name: '영수증.png' })).toBeVisible();
+  await expect(description.getByRole('link', { name: '메모.txt' })).toBeVisible();
+  const { attachments } = await (await page.request.get(`/api/tasks/${created[0].id}`)).json();
+  expect(attachments.map((a: any) => a.name).sort()).toEqual(['메모.txt', '영수증.png']);
+  const download = async (name: string) => (await page.request.get(`/api/attachments/${attachments.find((a: any) => a.name === name).id}`)).body();
+  const [image, memo] = [await download('영수증.png'), await download('메모.txt')];
+  expect(image.toString('base64')).toBe(png);
+  expect(memo.toString('utf8')).toBe('안녕하세요');
 });

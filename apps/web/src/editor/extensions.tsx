@@ -1,6 +1,6 @@
 import { matchesText } from '../hangul';
 import { Extension, Node, mergeAttributes, type Editor, type JSONContent, type Range } from '@tiptap/core';
-import { TextSelection } from '@tiptap/pm/state';
+import { NodeSelection, Selection, TextSelection } from '@tiptap/pm/state';
 import { ReactRenderer } from '@tiptap/react';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Suggestion } from '@tiptap/suggestion';
@@ -250,6 +250,22 @@ const ImageViewer = Extension.create({
   },
 });
 
+/** 첨부 목록에서 끈 파일. 이미 올라간 파일이라 다시 올리지 않고 그 주소를 본문에 넣는다. */
+export const ATTACHMENT_DRAG = 'application/x-taskup-attachment';
+
+/**
+ * 올린 파일을 본문에 넣는다. 편집기는 포커스를 얻을 때의 내용과 달라져야 저장하므로, 넣기 전에 먼저 포커스한다.
+ * (`chain().focus()`의 포커스는 나중에 일어나 넣은 뒤의 내용을 처음 값으로 기억한다.)
+ */
+function insertSaved(editor: Editor, saved: Saved, at: number | null) {
+  editor.view.focus();
+  if (at === null) editor.chain().focus().insertContent(mediaContent(saved)).run();
+  else editor.chain().focus().insertContentAt(at, mediaContent(saved)).run();
+  // 이미지·영상을 넣으면 그 블록이 선택된 채라, 이어서 넣는 파일이 덮어쓴다. 커서를 그 뒤로 옮긴다.
+  const { state, view } = editor;
+  if (state.selection instanceof NodeSelection) view.dispatch(state.tr.setSelection(Selection.near(state.doc.resolve(state.selection.to), 1)));
+}
+
 /** 파일을 끌어다 놓거나 붙여넣으면 올려서 놓은 자리에 넣는다. */
 function DropFiles(upload: UploadFile) {
   return Extension.create({
@@ -260,9 +276,8 @@ function DropFiles(upload: UploadFile) {
         for (const file of files) {
           const saved = await upload(file);
           if (!saved) continue;
-          const content = mediaContent(saved);
-          if (at === null) editor.chain().focus().insertContent(content).run();
-          else { editor.chain().focus().insertContentAt(at, content).run(); at = null; }
+          insertSaved(editor, saved, at);
+          at = null;
         }
       };
       return [new Plugin({
@@ -271,6 +286,14 @@ function DropFiles(upload: UploadFile) {
           handleDrop: (view, event) => {
             const files = [...(event.dataTransfer?.files ?? [])];
             view.dom.classList.remove('drop-active');
+            const attached = event.dataTransfer?.getData(ATTACHMENT_DRAG);
+            if (attached && editor.isEditable) {
+              // 브라우저는 끈 이미지를 파일로도 넘기므로, 파일 올리기보다 먼저 확인해야 첨부가 늘지 않는다.
+              event.preventDefault();
+              const { id, name, mime } = JSON.parse(attached) as Saved;
+              insertSaved(editor, { id, name, mime }, view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos ?? null);
+              return true;
+            }
             if (!files.length || !editor.isEditable) return false;
             event.preventDefault();
             void insert(files, view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos ?? null);
@@ -309,7 +332,7 @@ export function slashItems(upload: UploadFile): SlashItem[] {
     editor.chain().focus().deleteRange(range).run();
     const file = await pickFile(accept);
     const saved = file && (await upload(file));
-    if (saved) editor.chain().focus().insertContent(mediaContent(saved)).run();
+    if (saved) insertSaved(editor, saved, null);
   };
   const chain = (e: Editor, r: Range) => e.chain().focus().deleteRange(r);
   const items: SlashItem[] = [

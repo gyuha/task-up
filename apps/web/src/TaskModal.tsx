@@ -18,6 +18,7 @@ import { useLive, usePlace } from './live';
 import { EditingNote, Viewers } from './Presence';
 import { openLightbox } from './Lightbox';
 import { onQuoteComment } from './quoteComment';
+import { ATTACHMENT_DRAG } from './editor/extensions';
 import { parseDescription } from './editor/richText';
 import { CommentBody, CommentEditor } from './editor/CommentEditor';
 import { RichEditor } from './editor/RichEditor';
@@ -219,6 +220,7 @@ function Attachments({ task }: { task: TaskDetail }) {
           <div key={a.id} className="file">
             <a
               href={`/api/attachments/${a.id}`} target="_blank" rel="noreferrer"
+              onDragStart={(e) => e.dataTransfer.setData(ATTACHMENT_DRAG, JSON.stringify({ id: a.id, name: a.name, mime: a.mime }))}
               onClick={(e) => { if (isImage(a.mime)) { e.preventDefault(); openLightbox(`/api/attachments/${a.id}`, a.name); } }}
             >
               {isImage(a.mime) ? <img src={`/api/attachments/${a.id}`} alt={a.name} /> : <span className="file-icon"><Paperclip size={22} /></span>}
