@@ -226,6 +226,7 @@ button.chip:hover { border-color: #bbb; }
 .card-title { padding: 9px 12px 0; font-weight: 500; line-height: 20px; overflow-wrap: anywhere; }
 .card-meta { display: flex; align-items: center; gap: 6px; height: 28px; padding: 8px 12px 0; }
 .card-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 8px 11px 11px; }
+.card-fields .chip:has(.tag) { padding: 0; background: none; border: 0; }
 .column header .tool { display: inline-grid; place-items: center; width: 24px; height: 24px; color: var(--text-2); border-radius: 6px; }
 .column header .tool:hover { background: rgb(0 0 0 / 8%); }
 .column.collapsed { width: 40px; align-self: stretch; max-height: 360px; }
