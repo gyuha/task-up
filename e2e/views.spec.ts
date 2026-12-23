@@ -167,3 +167,13 @@ test('Space를 누르면 하위 리스트의 태스크를 합쳐 모든 보기�
   await page.getByRole('button', { name: 'Create Task' }).click();
   await expect.poll(async () => (await (await page.request.get(`/api/lists/${second.id}/tasks`)).json()).map((t: any) => t.title)).toContain('합친 화면에서 만듦');
 });
+
+test('이미지 카드가 많아도 보드 카드는 눌리지 않고 제목이 보인다', async ({ page }) => {
+  const { created } = await openList(page, 'board', Array.from({ length: 6 }, (_, i) => ({ title: `이미지 카드 ${i}` })));
+  const buffer = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  for (const t of created) await page.request.post(`/api/tasks/${t.id}/attachments`, { multipart: { file: { name: 'a.png', mimeType: 'image/png', buffer } } });
+  await page.reload();
+  await expect(page.locator('.card img')).toHaveCount(6);
+  const clipped = await page.locator('.card').evaluateAll((cards) => cards.filter((c) => c.scrollHeight > c.clientHeight).length);
+  expect(clipped).toBe(0);
+});
