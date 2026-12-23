@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useI18n } from '../i18n';
+import { Collab } from './collab';
 import { translate, type Lang } from './i18n';
 import {
   createDefaultDb,
@@ -21,6 +22,9 @@ interface DocsContextValue {
   setActivePageId: (id: string) => void;
   setPeekPageId: (id: string | null) => void;
   saveState: SaveState;
+  /** 서버의 문서를 받았는지. 그 전에는 고칠 수 없다. */
+  ready: boolean;
+  collab: Collab;
   theme: 'light' | 'dark';
   toggleTheme: () => void;
   lang: Lang;
@@ -28,8 +32,6 @@ interface DocsContextValue {
   t: (key: string) => string;
   sidebarOpen: boolean;
   setSidebarOpen: (v: boolean) => void;
-  canUndo: boolean;
-  canRedo: boolean;
   undo: () => void;
   redo: () => void;
   updateDoc: (mutator: (draft: OffidiaDoc) => void, recordUndo?: boolean) => void;
@@ -89,71 +91,35 @@ export function DocsProvider({ children }: { children: ReactNode }) {
   const t = useCallback((key: string) => translate(lang, key), [lang]);
   const [sidebarOpen, setSidebarOpen] = useState(true);
 
-  const undoStack = useRef<OffidiaDoc[]>([]);
-  const redoStack = useRef<OffidiaDoc[]>([]);
-  const saveTimer = useRef<number | null>(null);
-  const loadedRef = useRef(false);
+  const [ready, setReady] = useState(false);
+  const [collab] = useState(() => new Collab());
+  /** 같은 순간에 여러 번 고쳐도 이어지도록 화면보다 먼저 바뀐다. */
+  const docRef = useRef(doc);
 
-  // Load from server
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetch('/api/docs/document', { credentials: 'include' });
-        if (!res.ok) throw new Error(String(res.status));
-        const data = await res.json();
-        if (cancelled) return;
-        if (data.content) {
-          const parsed = normalizeDoc(JSON.parse(data.content));
-          if (parsed) {
-            setDoc(parsed);
-            setActivePageId(parsed.home);
-          }
+    let first = true;
+    return collab.connect({
+      onDoc: () => {
+        const next = normalizeDoc(collab.json());
+        if (next) {
+          docRef.current = next;
+          setDoc(next);
+          if (first) setActivePageId(next.home);
         }
-        loadedRef.current = true;
-        setSaveState('saved');
-      } catch {
-        if (!cancelled) {
-          loadedRef.current = true;
-          setSaveState('error');
-        }
-      }
-    })();
-    return () => { cancelled = true; };
-  }, []);
-
-  const scheduleSave = useCallback((nextDoc: OffidiaDoc) => {
-    if (!loadedRef.current) return;
-    setSaveState('saving');
-    if (saveTimer.current) window.clearTimeout(saveTimer.current);
-    saveTimer.current = window.setTimeout(async () => {
-      try {
-        const res = await fetch('/api/docs/document', {
-          method: 'PUT',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ content: JSON.stringify(nextDoc) }),
-        });
-        setSaveState(res.ok ? 'saved' : 'error');
-      } catch {
-        setSaveState('error');
-      }
-    }, 500);
-  }, []);
+        first = false;
+        setReady(true);
+      },
+      onState: setSaveState,
+    });
+  }, [collab]);
 
   const updateDoc = useCallback((mutator: (draft: OffidiaDoc) => void, recordUndo = true) => {
-    setDoc((prev) => {
-      if (recordUndo) {
-        undoStack.current = [...undoStack.current.slice(-49), prev];
-        redoStack.current = [];
-      }
-      const draft: OffidiaDoc = structuredClone(prev);
-      mutator(draft);
-      draft.modified = new Date().toISOString();
-      scheduleSave(draft);
-      return draft;
-    });
-  }, [scheduleSave]);
+    if (!collab.synced) return;
+    const draft: OffidiaDoc = structuredClone(docRef.current);
+    mutator(draft);
+    draft.modified = new Date().toISOString();
+    collab.edit(draft, recordUndo);
+  }, [collab]);
 
   const updatePage = useCallback((pageId: string, mutator: (page: OffidiaPage) => void, recordUndo = true) => {
     updateDoc((draft) => {
@@ -164,25 +130,8 @@ export function DocsProvider({ children }: { children: ReactNode }) {
     }, recordUndo);
   }, [updateDoc]);
 
-  const undo = useCallback(() => {
-    const prev = undoStack.current.pop();
-    if (!prev) return;
-    setDoc((cur) => {
-      redoStack.current.push(cur);
-      scheduleSave(prev);
-      return prev;
-    });
-  }, [scheduleSave]);
-
-  const redo = useCallback(() => {
-    const next = redoStack.current.pop();
-    if (!next) return;
-    setDoc((cur) => {
-      undoStack.current.push(cur);
-      scheduleSave(next);
-      return next;
-    });
-  }, [scheduleSave]);
+  const undo = useCallback(() => collab.undo(), [collab]);
+  const redo = useCallback(() => collab.redo(), [collab]);
 
   const addPage = useCallback((
     parent: string | null,
@@ -402,6 +351,8 @@ export function DocsProvider({ children }: { children: ReactNode }) {
     setActivePageId,
     setPeekPageId,
     saveState,
+    ready,
+    collab,
     theme,
     toggleTheme,
     lang,
@@ -409,8 +360,6 @@ export function DocsProvider({ children }: { children: ReactNode }) {
     t,
     sidebarOpen,
     setSidebarOpen,
-    canUndo: undoStack.current.length > 0,
-    canRedo: redoStack.current.length > 0,
     undo,
     redo,
     updateDoc,
@@ -428,7 +377,7 @@ export function DocsProvider({ children }: { children: ReactNode }) {
     restoreSnapshot,
     importJsonDoc,
   }), [
-    doc, activePage, peekPageId, saveState, theme, toggleTheme, lang, toggleLang, t, sidebarOpen,
+    doc, activePage, peekPageId, saveState, ready, collab, theme, toggleTheme, lang, toggleLang, t, sidebarOpen,
     undo, redo, updateDoc, updatePage, addPage, duplicatePage, trashPage,
     restoreTrash, purgeTrash, emptyTrash, saveTemplate, applyTemplate,
     deleteTemplate, saveSnapshot, restoreSnapshot, importJsonDoc,

@@ -23,10 +23,12 @@ import {
   Type,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import type * as Y from 'yjs';
 import { tr } from '../i18n';
 import { DatabaseView } from './DatabaseView';
 import { TableBlock } from './TableBlock';
 import { useDocs } from './store';
+import { Carets, richField, SyncedInput, useSynced } from './Synced';
 import {
   BLOCK_COLORS,
   createBlock,
@@ -95,7 +97,7 @@ const SLASH_ITEMS: SlashItem[] = [
 ];
 
 export function BlockEditor({ page, readOnly = false }: { page: OffidiaPage; readOnly?: boolean }) {
-  const { updatePage, addPage, t } = useDocs();
+  const { updatePage, addPage, collab, t } = useDocs();
   const editableRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const slashItemRefs = useRef<Record<number, HTMLButtonElement | null>>({});
   const [slash, setSlash] = useState<{ blockId: string; query: string; x: number; y: number; idx: number } | null>(null);
@@ -261,7 +263,7 @@ export function BlockEditor({ page, readOnly = false }: { page: OffidiaPage; rea
     slashItemRefs.current[slash.idx]?.scrollIntoView({ block: 'nearest' });
   }, [slash?.idx, slash?.query]);
 
-  const handleEditableInput = (block: OffidiaBlock, el: HTMLDivElement) => {
+  const handleEditableInput = (block: OffidiaBlock, el: HTMLDivElement, html: string) => {
     const text = el.textContent ?? '';
     // Markdown shortcuts at start of line
     const mdMap: [RegExp, BlockType][] = [
@@ -301,7 +303,7 @@ export function BlockEditor({ page, readOnly = false }: { page: OffidiaPage; rea
       setSlash(null);
     }
 
-    mutateBlock(block.id, (b) => { b.html = el.innerHTML; }, false);
+    mutateBlock(block.id, (b) => { b.html = html; }, false);
   };
 
   const handleEditableKeyDown = (block: OffidiaBlock, idx: number, e: KeyboardEvent<HTMLDivElement>) => {
@@ -451,25 +453,29 @@ export function BlockEditor({ page, readOnly = false }: { page: OffidiaPage; rea
                       <Copy size={12} /> Copy
                     </button>
                   </div>
-                  <textarea
+                  <SyncedInput
+                    multiline
+                    text={collab.textAt(page.id, 'text', block.id)}
                     value={block.text ?? ''}
                     readOnly={readOnly}
                     placeholder="Write code…"
-                    onChange={(e) => mutateBlock(block.id, (b) => { b.text = e.target.value; }, false)}
+                    onValue={(text) => mutateBlock(block.id, (b) => { b.text = text; }, false)}
                   />
                 </div>
               ) : block.type === 'equation' ? (
                 <div className="of-b-eq">
-                  <input
+                  <SyncedInput
+                    text={collab.textAt(page.id, 'tex', block.id)}
                     value={block.tex ?? ''}
                     readOnly={readOnly}
                     placeholder="E = mc^2 (TeX equation)"
-                    onChange={(e) => mutateBlock(block.id, (b) => { b.tex = e.target.value; }, false)}
+                    onValue={(tex) => mutateBlock(block.id, (b) => { b.tex = tex; }, false)}
                     style={{ width: '100%', border: 0, outline: 'none', background: 'transparent', textAlign: 'center', color: 'inherit', font: 'inherit' }}
                   />
                 </div>
               ) : block.type === 'table' ? (
                 <TableBlock
+                  pageId={page.id}
                   block={block}
                   readOnly={readOnly}
                   onMutate={(fn, recordUndo = true) => mutateBlock(block.id, fn, recordUndo)}
@@ -557,6 +563,7 @@ export function BlockEditor({ page, readOnly = false }: { page: OffidiaPage; rea
                   {block.type === 'callout' && <span style={{ fontSize: 17, lineHeight: 1.3 }}>{block.icon || '💡'}</span>}
 
                   <EditableBlock
+                    text={collab.textAt(page.id, 'html', block.id)}
                     block={block}
                     readOnly={readOnly}
                     className={`of-editable${block.type === 'todo' && block.checked ? ' of-todo-done' : ''}`}
@@ -569,7 +576,7 @@ export function BlockEditor({ page, readOnly = false }: { page: OffidiaPage; rea
                       t('slashPh')
                     }
                     setRef={(el) => { editableRefs.current[block.id] = el; }}
-                    onInput={(el) => handleEditableInput(block, el)}
+                    onInput={(el, html) => handleEditableInput(block, el, html)}
                     onKeyDown={(e) => handleEditableKeyDown(block, idx, e)}
                   />
                 </div>
@@ -699,6 +706,7 @@ export function BlockEditor({ page, readOnly = false }: { page: OffidiaPage; rea
 }
 
 function EditableBlock({
+  text,
   block,
   readOnly,
   className,
@@ -707,37 +715,34 @@ function EditableBlock({
   onInput,
   onKeyDown,
 }: {
+  text: Y.Text | undefined;
   block: OffidiaBlock;
   readOnly: boolean;
   className: string;
   placeholder: string;
   setRef: (el: HTMLDivElement | null) => void;
-  onInput: (el: HTMLDivElement) => void;
+  onInput: (el: HTMLDivElement, html: string) => void;
   onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => void;
 }) {
   const localRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    const el = localRef.current;
-    if (!el) return;
-    if (document.activeElement !== el && el.innerHTML !== (block.html ?? '')) {
-      el.innerHTML = block.html ?? '';
-    }
-  }, [block.html, block.type]);
+  const push = useSynced(localRef, richField, text, block.html ?? '');
 
   return (
-    <div
-      ref={(el) => {
-        localRef.current = el;
-        setRef(el);
-      }}
-      contentEditable={!readOnly}
-      suppressContentEditableWarning
-      className={className}
-      data-ph={placeholder}
-      style={{ flex: 1 }}
-      onInput={(e) => onInput(e.currentTarget)}
-      onKeyDown={onKeyDown}
-    />
+    <>
+      <div
+        ref={(el) => {
+          localRef.current = el;
+          setRef(el);
+        }}
+        contentEditable={!readOnly}
+        suppressContentEditableWarning
+        className={className}
+        data-ph={placeholder}
+        style={{ flex: 1 }}
+        onInput={(e) => { const el = e.currentTarget; push((html) => onInput(el, html)); }}
+        onKeyDown={onKeyDown}
+      />
+      <Carets field={localRef} kind={richField} text={text} />
+    </>
   );
 }

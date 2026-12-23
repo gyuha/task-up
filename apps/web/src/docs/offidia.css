@@ -315,7 +315,7 @@
   font: inherit;
   font-size: 37px;
   font-weight: 700;
-  line-height: 1.2;
+  line-height: 1.4;
   margin: 4px 0 8px;
 }
 .of-page-title::placeholder { color: var(--faint); }
@@ -897,6 +897,24 @@
 .of-tbl-add-col { top: 0; bottom: 24px; right: 2px; width: 16px; }
 .of-tbl-add-row { left: 0; right: 24px; bottom: 2px; height: 16px; }
 .of-tbl-add-both { right: 2px; bottom: 2px; width: 16px; height: 16px; border-radius: 50%; }
+
+/* ---- 다른 사용자의 커서 ---- */
+.of-carets { position: absolute; z-index: 4; top: 0; left: 0; width: 0; height: 0; pointer-events: none; }
+.of-carets > * { position: absolute; }
+.of-caret { width: 2px; background: var(--user); }
+.of-caret > span {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  padding: 0 5px;
+  color: #fff;
+  background: var(--user);
+  border-radius: 4px 4px 4px 0;
+  font: 500 11px/16px var(--font-sans);
+  white-space: nowrap;
+}
+.of-caret-range { background: var(--user); opacity: .22; }
+.of-b-table td, .of-b-table th, .of-b-code, .of-b-eq, .of-db-head { position: relative; }
 
 /* ---- Icon & Cover Picker (Offidia .epick exact style) ---- */
 .of-epick {

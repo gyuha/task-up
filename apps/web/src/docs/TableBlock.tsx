@@ -1,12 +1,14 @@
 import { GripHorizontal, GripVertical, Plus } from 'lucide-react';
 import { useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { useDocs } from './store';
+import { SyncedInput } from './Synced';
 import { BLOCK_COLORS, type OffidiaBlock } from './types';
 
 const TBL_MIN_W = 60;
 const TBL_MAX_W = 1200;
 
 interface TableBlockProps {
+  pageId: string;
   block: OffidiaBlock;
   readOnly: boolean;
   onMutate: (fn: (b: OffidiaBlock) => void, recordUndo?: boolean) => void;
@@ -20,8 +22,8 @@ type MenuState = {
   y: number;
 };
 
-export function TableBlock({ block, readOnly, onMutate }: TableBlockProps) {
-  const { t } = useDocs();
+export function TableBlock({ pageId, block, readOnly, onMutate }: TableBlockProps) {
+  const { t, collab } = useDocs();
   const rows = block.rows ?? [['', '']];
   const nR = rows.length;
   const nC = rows[0]?.length ?? 1;
@@ -230,7 +232,7 @@ export function TableBlock({ block, readOnly, onMutate }: TableBlockProps) {
         >
           <tbody>
             {rows.map((row, ri) => (
-              <tr key={ri}>
+              <tr key={collab.keyOf(collab.cellAt(pageId, block.id, ri), ri)}>
                 {row.map((cell, ci) => {
                   const isHeader = (ri === 0 && block.hrow) || (ci === 0 && block.hcol);
                   const Tag = isHeader ? 'th' : 'td';
@@ -245,9 +247,10 @@ export function TableBlock({ block, readOnly, onMutate }: TableBlockProps) {
                     cellStyle.width = `${w}px`;
                     cellStyle.minWidth = `${w}px`;
                   }
+                  const text = collab.cellAt(pageId, block.id, ri, ci);
                   return (
                     <Tag
-                      key={ci}
+                      key={collab.keyOf(text, ci)}
                       style={cellStyle}
                       onMouseEnter={() => !readOnly && setHoverCell([ri, ci])}
                       onContextMenu={(e) => {
@@ -257,14 +260,14 @@ export function TableBlock({ block, readOnly, onMutate }: TableBlockProps) {
                         setMenu({ kind: 'cell', r: ri, c: ci, x: e.clientX, y: e.clientY });
                       }}
                     >
-                      <input
-                        ref={(el) => { cellRefs.current[`${ri}:${ci}`] = el; }}
+                      <SyncedInput
+                        inputRef={(el) => { cellRefs.current[`${ri}:${ci}`] = el; }}
+                        text={text}
                         value={cell}
                         readOnly={readOnly}
                         onFocus={() => !readOnly && setHoverCell([ri, ci])}
                         onKeyDown={(e) => handleCellKeyDown(ri, ci, e)}
-                        onChange={(e) => {
-                          const val = e.target.value;
+                        onValue={(val) => {
                           onMutate((b) => {
                             if (b.rows?.[ri]) b.rows[ri][ci] = val;
                           }, false);

@@ -47,6 +47,8 @@ export class Setting {
 export class OffidiaDoc {
   @PrimaryColumn() id: number;
   @Column('text') content: string;
+  /** 공동 편집 상태(Yjs). 다시 접속한 화면의 변경을 합치는 데 쓴다. 없으면 content로 만든다. */
+  @Column('blob', { nullable: true }) state: Buffer | null;
   @Column({ default: 1 }) rev: number;
   @Column('int', { nullable: true }) updatedById: number | null;
   @Column('datetime', { default: () => 'CURRENT_TIMESTAMP' }) updatedAt: Date;

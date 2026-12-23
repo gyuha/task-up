@@ -4,10 +4,11 @@ import { BlockEditor } from './BlockEditor';
 import { DatabaseView } from './DatabaseView';
 import { CoverPicker, IconPicker, PageIcon, resolveCoverStyle } from './IconCoverPicker';
 import { useDocs } from './store';
+import { SyncedInput } from './Synced';
 import type { OffidiaPage } from './types';
 
 export function PageCanvas({ page, compact = false }: { page: OffidiaPage; compact?: boolean }) {
-  const { doc, updatePage, t } = useDocs();
+  const { doc, collab, updatePage, t } = useDocs();
   const [showIconPicker, setShowIconPicker] = useState(false);
   const [showCoverPicker, setShowCoverPicker] = useState(false);
 
@@ -97,12 +98,13 @@ export function PageCanvas({ page, compact = false }: { page: OffidiaPage; compa
             />
           )}
 
-          <input
+          <SyncedInput
             className="of-page-title"
+            text={collab.textAt(page.id, 'title')}
             value={page.title}
             readOnly={!!page.locked}
             placeholder={t('untitled')}
-            onChange={(e) => updatePage(page.id, (p) => { p.title = e.target.value; }, false)}
+            onValue={(title) => updatePage(page.id, (p) => { p.title = title; }, false)}
           />
 
           {/* Database row properties if this page is a row inside a database */}

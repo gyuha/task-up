@@ -29,6 +29,7 @@ function DocsWorkspace() {
     setActivePageId,
     setPeekPageId,
     saveState,
+    ready,
     theme,
     sidebarOpen,
     setSidebarOpen,
@@ -248,7 +249,7 @@ function DocsWorkspace() {
 
         {/* Active Page Scroller */}
         <div className="of-scroller">
-          {activePage && <PageCanvas page={activePage} />}
+          {ready && activePage && <PageCanvas key={activePage.id} page={activePage} />}
         </div>
 
         {/* Side Peek Drawer */}

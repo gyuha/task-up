@@ -41,6 +41,7 @@ lint 도구는 없다. e2e는 임시 `DATA_DIR`로 api(4311)·web(5311)을 새�
 - **사용자 상태** `pending`/`active`/`disabled`/`deleted`. `deleted`는 소프트 삭제라 행은 남지만 목록·멤버·로그인에서 빠진다(`auth.members()`가 거른다). 이메일은 유니크로 남는다.
 - **태스크 ID는 `Space.prefix`(대문자 2~6자, 만든 뒤 변경 불가)와 Space별 일련번호**(`POT-123`, `Task.key`). 번호는 `Space.taskSeq`가 올리며 지워도 줄지 않는다. 다른 Space로 옮기면 새 ID를 받고 예전 ID는 `TaskKeyAlias`로 계속 열린다. 접두어가 없는 예전 Space의 태스크는 `key`가 null이라 6자리 `code`(`CodeSubscriber`가 채움)를 주소에 쓴다. 숫자 id·5~6자리 코드·`key` 모두 `TasksService.idOf`가 받는다. 화면은 `taskRef(task)`(`key ?? code`)를 쓴다.
 - **Docs**(`apps/web/src/docs`, `docs.ts`)는 offidia 기능을 다시 만든 독립 영역이다. 자체 스타일(`offidia.css`)과 i18n(`docs/i18n.ts`)을 쓴다.
+- **Docs 공동 편집은 Yjs.** 서버 메모리의 Yjs 문서가 원본이고(`docs.ts`), `/api/docs/live` WebSocket으로 바뀐 부분과 커서만 오간다. DB에는 Yjs 상태(`state`)와 JSON(`content`)을 함께 저장한다. JSON과의 변환은 `apps/api/src/docs-sync.ts`를 서버와 웹이 함께 쓴다. 문서 타입에 id 있는 목록이나 여럿이 함께 쓸 글을 추가하면 그 파일의 `LISTS`·`TEXTS`에도 넣는다. 글 입력칸은 `docs/Synced.tsx`의 `SyncedInput`/`useSynced`로 만들어야 커서와 한글 조합이 지켜진다.
 - **i18n.** 사이트 문구는 `i18n.tsx`의 `SITE_DICT`(ko/en 두 사전)에 같은 키로 넣는다. 컴포넌트는 `useI18n().t(key)`, React 밖은 `tr(key)`, `{name}` 치환은 `trf(key, name)`. 화면에 영어를 하드코딩하지 말 것. 영어 값은 e2e가 aria-label·텍스트로 직접 쓰므로 바꾸면 e2e가 깨진다.
 - 스타일은 `apps/web/src/styles.css` 한 파일(전역 클래스)이다. 같은 클래스 이름이 파일 뒤쪽에서 다시 정의돼 덮어쓰는 일이 있었으니(`.field-label`) 추가 전에 `grep`한다.
 

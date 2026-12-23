@@ -22,6 +22,7 @@ import {
 import { useMemo, useState, type ReactNode } from 'react';
 import { tr } from '../i18n';
 import { useDocs } from './store';
+import { SyncedInput } from './Synced';
 import { STATUS_COLORS, stripHtml, uid, type DbProp, type DbPropType, type DbViewType, type OffidiaPage } from './types';
 
 const VIEW_ICONS: Record<DbViewType, ReactNode> = {
@@ -68,7 +69,7 @@ const viewLabel = (v: { name: string; type: string }) =>
   v.name.toLowerCase() === v.type ? tr(`v${v.type[0].toUpperCase()}${v.type.slice(1)}`) : v.name;
 
 export function DatabaseView({ dbId }: { dbId: string }) {
-  const { doc, addPage, updatePage, setPeekPageId, setActivePageId, t } = useDocs();
+  const { doc, collab, addPage, updatePage, setPeekPageId, setActivePageId, t } = useDocs();
   const dbPage = doc.pages.find((p) => p.id === dbId);
   const schema = dbPage?.db;
 
@@ -112,11 +113,7 @@ export function DatabaseView({ dbId }: { dbId: string }) {
 
   const setRowProp = (rowId: string, propId: string, val: unknown) => {
     updatePage(rowId, (p) => {
-      if (propId === 'title') {
-        p.title = String(val ?? '');
-      } else {
-        p.props = { ...(p.props ?? {}), [propId]: val };
-      }
+      p.props = { ...(p.props ?? {}), [propId]: val };
     });
   };
 
@@ -164,10 +161,11 @@ export function DatabaseView({ dbId }: { dbId: string }) {
       return (
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <span style={{ fontSize: 13 }}>{row.icon || '📄'}</span>
-          <input
+          <SyncedInput
+            text={collab.textAt(row.id, 'title')}
             value={row.title}
             placeholder={t('untitled')}
-            onChange={(e) => setRowProp(row.id, 'title', e.target.value)}
+            onValue={(title) => updatePage(row.id, (p) => { p.title = title; }, false)}
             style={{ border: 0, outline: 'none', background: 'transparent', color: 'inherit', fontWeight: 500, flex: 1, minWidth: 90 }}
           />
           <button className="of-db-open" onClick={() => setPeekPageId(row.id)}>{t('open')}</button>
@@ -240,11 +238,12 @@ export function DatabaseView({ dbId }: { dbId: string }) {
       {/* Database Title Header (Offidia style) */}
       <div className="of-db-head">
         <span style={{ fontSize: 17 }}>{dbPage.icon || '📊'}</span>
-        <input
+        <SyncedInput
           className="of-db-title"
+          text={collab.textAt(dbId, 'title')}
           value={dbPage.title}
           placeholder="Untitled Database"
-          onChange={(e) => updatePage(dbId, (p) => { p.title = e.target.value; }, false)}
+          onValue={(title) => updatePage(dbId, (p) => { p.title = title; }, false)}
         />
         <button className="of-icon-btn" title="Open as full page" onClick={() => setActivePageId(dbId)}>
           <ArrowUpRight size={15} />
