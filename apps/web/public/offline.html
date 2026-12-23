@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f7f7f7" />
+    <title>Task Up</title>
+    <style>
+      body { display: grid; place-content: center; justify-items: center; gap: 12px; min-height: 100vh; margin: 0; padding: 24px; box-sizing: border-box; color: #202020; background: #f7f7f7; font: 14px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; text-align: center; }
+      h1 { margin: 0; font-size: 18px; }
+      p { margin: 0; color: #646464; }
+      button { margin-top: 8px; padding: 8px 16px; color: #fff; background: #5a43d6; border: 0; border-radius: 8px; font: inherit; cursor: pointer; }
+    </style>
+  </head>
+  <body>
+    <h1>서버에 연결할 수 없습니다</h1>
+    <p>인터넷 연결을 확인해 주세요. 연결되면 자동으로 다시 엽니다.</p>
+    <button type="button">다시 시도</button>
+    <script>
+      if (localStorage.getItem('taskup-lang') === 'en') {
+        document.documentElement.lang = 'en';
+        document.querySelector('h1').textContent = 'Can’t reach the server';
+        document.querySelector('p').textContent = 'Check your internet connection. This page reopens once you’re back online.';
+        document.querySelector('button').textContent = 'Try again';
+      }
+      document.querySelector('button').onclick = () => location.reload();
+      // 기기는 연결돼 있고 서버만 꺼진 경우도 있어 직접 확인한다.
+      setInterval(() => fetch('/', { method: 'HEAD', cache: 'no-store' }).then(() => location.reload(), () => {}), 3000);
+    </script>
+  </body>
+</html>

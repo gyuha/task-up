@@ -15,3 +15,6 @@ createRoot(document.getElementById('root')!).render(
     </QueryClientProvider>
   </StrictMode>,
 );
+
+// 개발 서버에서는 켜지 않는다.
+if (import.meta.env.PROD) void navigator.serviceWorker?.register('/sw.js');
