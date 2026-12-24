@@ -177,3 +177,36 @@ test('이미지 카드가 많아도 보드 카드는 눌리지 않고 제목이 
   const clipped = await page.locator('.card').evaluateAll((cards) => cards.filter((c) => c.scrollHeight > c.clientHeight).length);
   expect(clipped).toBe(0);
 });
+
+test('Timeline을 기간별로 보고, 고른 기간은 새로고침해도 남는다', async ({ page }) => {
+  const title = '좁은 막대에서도 읽히는 제목';
+  const { saved } = await openList(page, 'timeline', [
+    { title, startDate: day(0), dueDate: day(0) }, { title: '바로 다음 일정', startDate: day(1), dueDate: day(1) },
+  ]);
+  const today = page.locator(`.timeline-head [data-day="${day(0)}"]`);
+  const button = page.getByRole('button', { name: 'Time frame' });
+  for (const [name, width] of [['7 days', 164], ['14 days', 82], ['Days', 50], ['Weeks', 26], ['Months', 12]] as const) {
+    await button.click();
+    await page.getByRole('dialog').getByRole('button', { name, exact: true }).click();
+    await expect(button).toHaveText(name);
+    expect((await today.boundingBox())!.width).toBe(width);
+    await expect(today.locator('.today')).toBeInViewport();
+  }
+  await expect(page.getByRole('button', { name: 'Zoom out' })).toBeDisabled();
+  await page.reload();
+  await expect(button).toHaveText('Months');
+
+  // 막대 밖으로 나온 제목끼리 겹치지 않게 다른 줄에 놓고, 제목을 끌어도 옮겨진다.
+  const label = page.locator('.bar', { hasText: title }).locator('span');
+  const box = (await label.boundingBox())!;
+  const next = (await page.locator('.bar', { hasText: '바로 다음 일정' }).boundingBox())!;
+  expect(Math.abs(next.y - box.y)).toBeGreaterThan(20);
+  await page.mouse.move(box.x + 60, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 60 + 12 * 5, box.y + box.height / 2, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(async () => (await saved(title)).startDate).toBe(day(5));
+
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await expect(button).toHaveText('Weeks');
+});

@@ -321,6 +321,13 @@ i.today { display: inline-grid; place-items: center; min-width: 20px; height: 20
 .timeline-month { position: absolute; top: 8px; }
 .timeline-month b { position: sticky; left: 12px; padding-right: 12px; font-size: 12px; font-weight: 500; white-space: nowrap; }
 .timeline-lanes { position: relative; flex: 1; background: #fcfefd; }
+.timeline-head span:has(i) { grid-auto-flow: column; justify-content: center; gap: 6px; }
+.timeline-lanes:is(.by-weeks, .by-months) .lane-day { border-right: 0; }
+.timeline-lanes.by-weeks .week-start { border-left: 1px solid var(--border); }
+.timeline-lanes.by-months .month-start { border-left: 1px dashed #d5d5d5; }
+.timeline-lanes:is(.by-weeks, .by-months) .bar { padding: 0 4px; }
+.timeline-lanes:is(.by-weeks, .by-months) .bar .ellipsis { overflow: visible; }
+.timeline-lanes:is(.by-weeks, .by-months) .bar-handle { width: min(8px, 50%); }
 .timeline .zoom { top: 76px; right: 344px; }
 .timeline:not(:has(.backlog)) .zoom { right: 24px; }
 .backlog { flex: none; display: flex; flex-direction: column; width: 320px; padding: 0 12px; border-top: 1px solid var(--border); border-left: 1px solid var(--border); }

@@ -14,9 +14,13 @@ export const fieldColumn = (id: number): Column => `field:${id}`;
 export const columnLabel = (column: Column, fields: CustomField[]) =>
   column in COLUMNS ? COLUMNS[column as keyof typeof COLUMNS] : fields.find((f) => fieldColumn(f.id) === column)?.name ?? ''; 
 
+/** Timeline의 기간별 하루 너비(px). 넓은 것부터 둔다. */
+export const TIME_FRAMES = { days7: 164, days14: 82, days: 50, weeks: 26, months: 12 };
+export type TimeFrame = keyof typeof TIME_FRAMES;
+
 /** collapsed는 Board에서 접어 둔 상태의 id */
-type Settings = { groupBy: GroupBy; sortBy: SortBy; columns: Column[]; collapsed: number[] };
-const DEFAULTS: Settings = { groupBy: 'status', sortBy: 'manual', columns: ['assignee', 'dueDate', 'priority'], collapsed: [] };
+type Settings = { groupBy: GroupBy; sortBy: SortBy; columns: Column[]; collapsed: number[]; timeFrame: TimeFrame };
+const DEFAULTS: Settings = { groupBy: 'status', sortBy: 'manual', columns: ['assignee', 'dueDate', 'priority'], collapsed: [], timeFrame: 'days' };
 
 /** 리스트별 보기 설정. 이 브라우저에만 저장한다. */
 export function useViewSettings(id: number | string, defaults: Partial<Settings> = {}) {

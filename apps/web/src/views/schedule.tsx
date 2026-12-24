@@ -16,12 +16,12 @@ export const shiftDates = (t: Task, days: number): Patch => ({
   ...(t.dueDate && { dueDate: addDays(t.dueDate, days) }),
 });
 
-/** 오늘 앞뒤 60일과 모든 일정을 포함하는 연속 날짜 축 */
-export function useAxis(tasks: Task[]) {
+/** 오늘 앞뒤(기본 60일, 90일)와 모든 일정을 포함하는 연속 날짜 축 */
+export function useAxis(tasks: Task[], before = 60, after = 90) {
   const now = today();
   const spans = tasks.map(spanOf).filter((s) => s !== null);
-  const first = [addDays(now, -60), ...spans.map((s) => addDays(s.start, -14))].sort()[0];
-  const last = [addDays(now, 90), ...spans.map((s) => addDays(s.end, 30))].sort().at(-1)!;
+  const first = [addDays(now, -before), ...spans.map((s) => addDays(s.start, -14))].sort()[0];
+  const last = [addDays(now, after), ...spans.map((s) => addDays(s.end, 30))].sort().at(-1)!;
   return { first, days: Array.from({ length: diffDays(last, first) + 1 }, (_, i) => addDays(first, i)) };
 }
 

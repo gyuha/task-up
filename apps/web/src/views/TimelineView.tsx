@@ -1,18 +1,21 @@
 import { matchesText } from '../hangul';
-import { GripVertical, PanelRight, Search, X } from 'lucide-react';
+import { ChevronDown, GripVertical, PanelRight, Search, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { Task } from '../api';
 import { useList } from '../context';
 import { tr } from '../i18n';
-import { addDays, dayOfMonth, monthLabel, today } from '../dates';
-import { StatusIcon } from '../ui';
+import { addDays, dayOfMonth, diffDays, monthLabel, today, weekday, weekdayShort } from '../dates';
+import { Menu, MenuItem } from '../fields';
+import { Popover, StatusIcon } from '../ui';
+import { TIME_FRAMES, type TimeFrame } from '../viewSettings';
 import { Bar, isWeekend, spanOf, useAxis, useTodayScroll, Zoom } from './schedule';
 import { ViewTools } from './ViewTools';
 
 const LANE = 34;
+const FRAMES = Object.keys(TIME_FRAMES) as TimeFrame[];
 
-/** 겹치지 않는 가장 위 줄에 차례로 배치한다. */
-function pack(tasks: Task[]) {
+/** 겹치지 않는 가장 위 줄에 차례로 배치한다. labelDays는 제목이 막대 밖으로 나와 차지하는 일수다. */
+function pack(tasks: Task[], labelDays: (task: Task) => number) {
   const ends: string[] = [];
   return tasks
     .flatMap((task) => { const span = spanOf(task); return span ? [{ task, ...span }] : []; })
@@ -20,20 +23,23 @@ function pack(tasks: Task[]) {
     .map(({ task, start, end }) => {
       const free = ends.findIndex((e) => e < start);
       const lane = free === -1 ? ends.length : free;
-      ends[lane] = end;
+      ends[lane] = addDays(start, Math.max(diffDays(end, start), labelDays(task)));
       return { task, lane };
     });
 }
 
 export function TimelineView() {
-  const { tasks, space, statusOf, openTask, update } = useList();
-  const [width, setWidth] = useState(50);
+  const { tasks, space, statusOf, openTask, update, view, setView } = useList();
+  const frame = view.timeFrame;
+  const width = TIME_FRAMES[frame];
+  /** 막대가 좁아 제목을 막대 밖까지 보여 주는 기간 */
+  const narrow = frame === 'weeks' || frame === 'months';
   const [panel, setPanel] = useState(true);
   const [query, setQuery] = useState('');
   const body = useRef<HTMLDivElement>(null);
-  const { first, days } = useAxis(tasks);
+  const { first, days } = useAxis(tasks, ...(frame === 'months' ? [180, 365] : []));
   const toToday = useTodayScroll(body, first, width, 200);
-  const placed = pack(tasks);
+  const placed = pack(tasks, (t) => (narrow ? Math.ceil((t.title.length * 11 + 16) / width) : 0));
   const lanes = Math.max(0, ...placed.map((p) => p.lane + 1));
   const unscheduled = tasks.filter((t) => !spanOf(t));
   const backlog = unscheduled.filter((t) => matchesText(t.title, query));
@@ -44,6 +50,13 @@ export function TimelineView() {
     <div className="timeline">
       <ViewTools>
         <button className="text-tool" onClick={toToday}>{tr('today')}</button>
+        <Popover label={tr('timeFrame')} className="text-tool" width={200} button={<>{tr(`frame_${frame}`)} <ChevronDown size={13} /></>}>
+          {(close) => (
+            <Menu title={tr('timeFrame')}>
+              {FRAMES.map((f) => <MenuItem key={f} selected={f === frame} onClick={() => { close(); setView({ timeFrame: f }); }}>{tr(`frame_${f}`)}</MenuItem>)}
+            </Menu>
+          )}
+        </Popover>
         {!panel && <button className="tool" aria-label={tr('openBacklog')} title={tr('backlog')} onClick={() => setPanel(true)}><PanelRight size={15} /></button>}
       </ViewTools>
       <div className="timeline-scroll" ref={body}>
@@ -54,12 +67,12 @@ export function TimelineView() {
             ))}
             {days.map((d) => (
               <span key={d} data-day={d} style={{ width }}>
-                <i className={d === now ? 'today' : ''}>{dayOfMonth(d)}</i>
+                {width > 60 && weekdayShort(d)} {(frame !== 'months' || d === now || (weekday(d) === 0 && Math.abs(diffDays(d, now)) > 1)) && <i className={d === now ? 'today' : ''}>{dayOfMonth(d)}</i>}
               </span>
             ))}
           </div>
           <div
-            className="timeline-lanes" style={{ minHeight: lanes * LANE + 24 }} data-testid="timeline-lanes"
+            className={`timeline-lanes by-${frame}`} style={{ minHeight: lanes * LANE + 24 }} data-testid="timeline-lanes"
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               const id = Number(e.dataTransfer.getData('text/plain'));
@@ -69,13 +82,16 @@ export function TimelineView() {
             }}
           >
             {days.map((d, i) => (
-              <div key={d} className={`lane-day solid ${isWeekend(d) ? 'weekend' : ''}`} style={{ left: i * width, width }}>{d === now && <i className="now-line" />}</div>
+              <div key={d} className={['lane-day solid', !narrow && isWeekend(d) && 'weekend', weekday(d) === 0 && 'week-start', d.endsWith('-01') && 'month-start'].filter(Boolean).join(' ')} style={{ left: i * width, width }}>{d === now && <i className="now-line" />}</div>
             ))}
             {placed.map(({ task, lane }) => <Bar key={task.id} task={task} first={first} dayWidth={width} top={12 + lane * LANE} height={LANE - 8} />)}
           </div>
         </div>
       </div>
-      <Zoom width={width} setWidth={setWidth} min={22} max={112.5} />
+      <Zoom
+        width={width} min={TIME_FRAMES.months} max={TIME_FRAMES.days7}
+        setWidth={(w) => setView({ timeFrame: FRAMES[FRAMES.indexOf(frame) + (w > width ? -1 : 1)] })}
+      />
       {panel && (
         <aside className="backlog" aria-label={tr('backlog')}>
           <header><b>{tr('backlog')}</b><button className="tool" aria-label={tr('closeBacklog')} onClick={() => setPanel(false)}><X size={16} /></button></header>
