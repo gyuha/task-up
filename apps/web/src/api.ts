@@ -57,6 +57,8 @@ export type Task = TaskFields & {
   archived: boolean;
   fields: Record<number, FieldValue>;
   waitingOnIds: number[];
+  /** 최근 24시간 안의 마지막 상태 변경. 목록으로 읽을 때만 있다. */
+  statusChange?: { from: string; to: string; createdAt: string } | null;
   /** 끝나지 않은 태스크를 기다리는 중 */
   blocked: boolean;
 };
@@ -72,6 +74,14 @@ export type TaskDetail = Task & {
   blocking: TaskLink[];
   activities: { id: number; userId: number; field: string; from: string | null; to: string | null; createdAt: string }[];
   checklist: { id: number; title: string; done: boolean }[];
+};
+
+export type NotificationState = 'unread' | 'read' | 'archived';
+/** comment가 null이면 상태 변경(from → to) 알림이다. */
+export type Notification = {
+  id: number; actorId: number; from: string | null; to: string | null; comment: string | null;
+  read: boolean; archived: boolean; createdAt: string;
+  task: Pick<Task, 'id' | 'key' | 'code' | 'title'>; listCode: string; spaceId: number;
 };
 
 /** 보낸 필드 값만 덮어쓰고 나머지는 그대로 둔다. */
@@ -130,6 +140,11 @@ export const useTasks = (listId: number, enabled = true) =>
 /** Space에 속한 모든 리스트의 태스크를 합친 목록 */
 export const useSpaceTasks = (spaceId: number, enabled = true) =>
   useQuery({ queryKey: ['space-tasks', spaceId], queryFn: () => api<Task[]>('GET', `spaces/${spaceId}/tasks`), enabled });
+export const useNotifications = (state: NotificationState, spaceId?: number) =>
+  useQuery({
+    queryKey: ['notifications', state, spaceId ?? null],
+    queryFn: () => api<Notification[]>('GET', `notifications?state=${state}${spaceId ? `&spaceId=${spaceId}` : ''}`),
+  });
 export type Scope = { kind: 'list' | 'space'; id: number };
 export const useTask = (id: number) =>
   useQuery({ queryKey: ['task', id], queryFn: () => api<TaskDetail>('GET', `tasks/${id}`) });

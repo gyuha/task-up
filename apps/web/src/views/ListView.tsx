@@ -8,7 +8,7 @@ import { startTaskDrag } from '../taskDrag';
 import { tr, useI18n } from '../i18n';
 import { BlockedIcon } from '../Dependencies';
 import { InlineCreate } from '../CreateTask';
-import { localDay, shortDate } from '../dates';
+import { dateTime, localDay, shortDate } from '../dates';
 import { AssigneeField, DateField, Menu, MenuItem, PRIORITIES, PriorityField, StatusField, TagField } from '../fields';
 import { Avatar, Popover, StatusIcon, StatusPill, TagChip } from '../ui';
 import { FieldInput } from '../FieldInput';
@@ -138,7 +138,11 @@ function Row({ task, drop, ...selection }: { task: Task; drop?: object } & Selec
           )}
           <StatusField value={task} onChange={change}><StatusIcon status={statusOf(task.statusId)} statuses={space.statuses} /></StatusField>
           <BlockedIcon task={task} />
-          <a className="title" href={`?task=${taskRef(task)}`} onClick={(e) => e.preventDefault()}>{task.title}</a>
+          <a
+            className={`title${task.statusChange ? ' status-changed' : ''}`} href={`?task=${taskRef(task)}`}
+            title={task.statusChange ? `${t('statusChanged')}: ${task.statusChange.from} → ${task.statusChange.to} · ${dateTime(new Date(task.statusChange.createdAt))}` : undefined}
+            onClick={(e) => e.preventDefault()}
+          >{task.title}</a>
           <button className="tool on-hover copy-id" aria-label={tr('copyId')} title={tr('copyId')} onClick={(e) => { e.stopPropagation(); void copyTaskId(task); }}><IdCard size={14} /></button>
           {task.hasDescription && <AlignLeft size={14} className="muted" />}
           {task.attachmentCount > 0 && <Paperclip size={13} className="muted" />}

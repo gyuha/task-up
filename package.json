@@ -9,7 +9,7 @@
     "seed": "pnpm --filter api seed",
     "create-admin": "pnpm --filter api create-admin",
     "test:api": "pnpm --filter api test",
-    "test:e2e": "playwright test core views realtime features relations fields editor approval docs ime pwa",
+    "test:e2e": "playwright test core views realtime features relations fields editor approval docs ime pwa notifications",
     "test:layout": "playwright test layout"
   },
   "devDependencies": {

@@ -11,6 +11,7 @@ import { dbFile } from './config.js';
 import { DocsController, DocsService } from './docs.js';
 import { CodeSubscriber, entities, newCode, Task, TaskList } from './entities.js';
 import { Live } from './live.js';
+import { NotificationsController, NotificationsService } from './notifications.js';
 import { SpacesController, SpacesService } from './spaces.js';
 import { TasksController, TasksService } from './tasks.js';
 
@@ -38,8 +39,8 @@ export class CodeBackfill implements OnApplicationBootstrap {
     TypeOrmModule.forRoot({ type: 'better-sqlite3', database: dbFile, entities, subscribers: [CodeSubscriber], synchronize: true }),
     TypeOrmModule.forFeature(entities),
   ],
-  controllers: [AdminController, AuthController, DocsController, SpacesController, TasksController],
-  providers: [Live, CodeBackfill, AccessService, AdminService, AuthService, DocsService, SpacesService, TasksService, { provide: APP_GUARD, useClass: AuthGuard }],
+  controllers: [AdminController, AuthController, DocsController, NotificationsController, SpacesController, TasksController],
+  providers: [Live, CodeBackfill, AccessService, AdminService, AuthService, DocsService, NotificationsService, SpacesService, TasksService, { provide: APP_GUARD, useClass: AuthGuard }],
 })
 export class AppModule {}
 

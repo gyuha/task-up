@@ -75,6 +75,7 @@ export function useConnection() {
       ws.onmessage = (e) => {
         const message = JSON.parse(e.data);
         if (message.type === 'presence') setState({ users: message.users });
+        else if (message.type === 'notification') void queryClient.invalidateQueries({ queryKey: ['notifications'] });
         else changed(message);
       };
       ws.onclose = () => {

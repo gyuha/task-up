@@ -13,11 +13,12 @@ import type { Response } from 'express';
 import { diskStorage } from 'multer';
 import { randomUUID } from 'node:crypto';
 import { unlink } from 'node:fs/promises';
-import { In, IsNull, Repository } from 'typeorm';
+import { In, IsNull, MoreThan, Repository } from 'typeorm';
 import { AccessService } from './access.js';
 import { CurrentUser } from './current-user.js';
 import { uploadDir } from './config.js';
 import { matchesText } from './hangul.js';
+import { NotificationsService } from './notifications.js';
 import { Activity, Attachment, ChecklistItem, Comment, CustomField, Dependency, FieldValue, Space, Status, Tag, Task, TaskKeyAlias, TaskList, User } from './entities.js';
 import { Live } from './live.js';
 import { SpacesService } from './spaces.js';
@@ -148,6 +149,7 @@ export class TasksService {
     @InjectRepository(Dependency) private dependencies: Repository<Dependency>,
     @InjectRepository(CustomField) private customFields: Repository<CustomField>,
     @InjectRepository(FieldValue) private fieldValues: Repository<FieldValue>,
+    private notifications: NotificationsService,
     private live: Live,
   ) {}
 
@@ -173,7 +175,15 @@ export class TasksService {
       order: { position: 'ASC', id: 'ASC' },
     });
     const values = await this.fieldValues.find({ where: { task: { listId } } });
-    return tasks.map((t) => this.toSummary(t, values.filter((v) => v.taskId === t.id)));
+    const changes = await this.recentStatusChanges([listId]);
+    return tasks.map((t) => ({ ...this.toSummary(t, values.filter((v) => v.taskId === t.id)), statusChange: changes.get(t.id) ?? null }));
+  }
+
+  /** 최근 24시간 안에 상태가 바뀐 태스크의 마지막 상태 변경 */
+  private async recentStatusChanges(listIds: number[]) {
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const found = await this.activities.find({ where: { field: 'status', createdAt: MoreThan(since), task: { listId: In(listIds) } }, order: { id: 'ASC' } });
+    return new Map(found.map(({ taskId, from, to, createdAt }) => [taskId, { from, to, createdAt }]));
   }
 
   /** Space에 속한 모든 리스트의 태스크를 합쳐 돌려준다. 리스트 순서, 그 안에서는 위치 순서다. */
@@ -188,7 +198,8 @@ export class TasksService {
     });
     tasks.sort((x, y) => listIds.indexOf(x.listId) - listIds.indexOf(y.listId) || x.position - y.position || x.id - y.id);
     const values = await this.fieldValues.find({ where: { task: { listId: In(listIds) } } });
-    return tasks.map((t) => this.toSummary(t, values.filter((v) => v.taskId === t.id)));
+    const changes = await this.recentStatusChanges(listIds);
+    return tasks.map((t) => ({ ...this.toSummary(t, values.filter((v) => v.taskId === t.id)), statusChange: changes.get(t.id) ?? null }));
   }
 
   private async load(id: number) {
@@ -377,6 +388,8 @@ export class TasksService {
     await this.tasks.save(task);
     await this.writeFields(id, custom.writes);
     for (const change of changes) await this.log(id, user.id, ...change);
+    const moved = changes.find(([field]) => field === 'status');
+    if (moved) await this.notifications.notify(task, user.id, { from: moved[1]!, to: moved[2]! });
     // 연결된 태스크는 다른 리스트에 있을 수 있고, 그 화면에도 이 태스크의 상태가 보인다.
     const linked = await this.dependencies.existsBy([{ taskId: id }, { dependsOnId: id }]);
     this.live.changed(linked ? {} : { listId: task.listId, taskId: id });
@@ -438,7 +451,10 @@ export class TasksService {
     await this.tasks.save(family);
     if (carry) await this.carryFieldValues(family.map((t) => t.id), carry);
     await this.log(id, user.id, 'list', from, target.name);
-    if (task.status.name !== oldStatus) await this.log(id, user.id, 'status', oldStatus, task.status.name);
+    if (task.status.name !== oldStatus) {
+      await this.log(id, user.id, 'status', oldStatus, task.status.name);
+      await this.notifications.notify(task, user.id, { from: oldStatus, to: task.status.name });
+    }
     this.live.changed();
   }
 
@@ -501,8 +517,9 @@ export class TasksService {
   }
 
   async addComment(taskId: number, body: string, user: User) {
-    await this.load(taskId);
+    const task = await this.load(taskId);
     const comment = await this.comments.save({ taskId, userId: user.id, body });
+    await this.notifications.notify(task, user.id, { commentId: comment.id });
     this.live.changed({ taskId });
     return comment;
   }

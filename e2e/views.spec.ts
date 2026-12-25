@@ -210,3 +210,14 @@ test('Timeline을 기간별로 보고, 고른 기간은 새로고침해도 남�
   await page.getByRole('button', { name: 'Zoom in' }).click();
   await expect(button).toHaveText('Weeks');
 });
+
+test('List: 하루 안에 상태가 바뀐 태스크에 표시한다', async ({ page }) => {
+  const { created, space } = await openList(page, 'list', [{ title: '바뀐 작업' }, { title: '그대로인 작업' }]);
+  const title = (name: string) => page.locator(`[data-task="${name}"]`).getByRole('link', { name });
+  await expect(title('바뀐 작업')).toHaveCSS('font-weight', '500');
+  await page.request.patch(`/api/tasks/${created[0].id}`, { data: { statusId: space.statuses.find((s: any) => s.name === '진행중').id } });
+  await expect(title('바뀐 작업')).toHaveCSS('font-weight', '700');
+  await expect(title('바뀐 작업')).toHaveCSS('color', 'rgb(90, 67, 214)');
+  await expect(title('바뀐 작업')).toHaveAttribute('title', /^Status changed: 할일 → 진행중 · /);
+  await expect(title('그대로인 작업')).toHaveCSS('font-weight', '500');
+});

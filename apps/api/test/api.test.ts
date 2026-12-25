@@ -786,3 +786,23 @@ describe('Space 접두어 중복', () => {
     await alice.delete(`/api/spaces/${again.id}`).expect(204);
   });
 });
+
+describe('최근 상태 변경 표시', () => {
+  it('24시간 안에 바뀐 마지막 상태만 목록에 담는다', async () => {
+    const { DataSource } = await import('typeorm');
+    const db = app.get(DataSource);
+    const task = await newTask({ title: '최근 상태', statusId: status('할일') });
+    const read = async (path: string) => (await alice.get(`/api/${path}/tasks`).expect(200)).body.find((t: any) => t.id === task.id).statusChange;
+    expect(await read(`lists/${listId}`)).toBeNull();
+    await alice.patch(`/api/tasks/${task.id}`).send({ title: '제목만 바꿈' }).expect(200);
+    expect(await read(`lists/${listId}`)).toBeNull();
+    await alice.patch(`/api/tasks/${task.id}`).send({ statusId: status('진행중') }).expect(200);
+    await alice.patch(`/api/tasks/${task.id}`).send({ statusId: status('할일') }).expect(200);
+    for (const path of [`lists/${listId}`, `spaces/${space.id}`]) expect(await read(path)).toMatchObject({ from: '진행중', to: '할일' });
+    const age = (hours: number) => db.query(`UPDATE activity SET createdAt = datetime('now', '-${hours} hours') WHERE taskId = ${task.id}`);
+    await age(23);
+    expect(await read(`lists/${listId}`)).toMatchObject({ to: '할일' });
+    await age(25);
+    expect(await read(`lists/${listId}`)).toBeNull();
+  });
+});

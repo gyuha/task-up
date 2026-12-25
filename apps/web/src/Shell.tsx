@@ -1,7 +1,7 @@
-import { Ellipsis, FileText, LayoutGrid, ListChecks, LogOut, Pencil, Plus, Search, Settings, Trash2 } from 'lucide-react';
+import { Bell, Ellipsis, FileText, LayoutGrid, ListChecks, LogOut, Pencil, Plus, Search, Settings, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useMatch, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { useSend, useSpaces, useWorkspace, type Space, type TaskList, type Account } from './api';
+import { useNotifications, useSend, useSpaces, useWorkspace, type Space, type TaskList, type Account } from './api';
 import { Menu, MenuItem } from './fields';
 import { trf, useI18n } from './i18n';
 import { listDropTarget } from './taskDrag';
@@ -24,6 +24,8 @@ export function Shell({ me }: { me: Account }) {
   const { view = 'list', listId, spaceId } = useParams();
   const inSettings = useMatch('/settings/:page') !== null;
   const inDocs = useMatch('/docs/*') !== null;
+  const inNotifications = useMatch('/notifications') !== null;
+  const unread = useNotifications('unread').data?.length ?? 0;
   const [naming, setNaming] = useState<Naming | null>(null);
 
   const [creatingSpace, setCreatingSpace] = useState(false);
@@ -49,21 +51,26 @@ export function Shell({ me }: { me: Account }) {
         <Link to="/" className="workspace"><span className="logo">✓</span> {workspace.data?.name ?? 'Task Up'}</Link>
         {listId && <SearchBox />}
         {!online && <span className="offline" role="status">Offline. Reconnecting…</span>}
-        <Popover label="Account" button={<Avatar user={me} size={24} />} width={220}>
-          {() => (
-            <Menu>
-              <div className="account"><b>{me.name}</b><span className="muted">{me.email}</span></div>
-              <MenuItem onClick={logout}><LogOut size={15} /> Log out</MenuItem>
-            </Menu>
-          )}
-        </Popover>
+        <div className="topbar-end">
+          <Link to="/notifications" className={`topbar-bell${inNotifications ? ' on' : ''}`} title={t('notifications')} aria-label={unread > 0 ? `${t('notifications')}, ${trf('nUnread', String(unread))}` : t('notifications')}>
+            <Bell size={18} />{unread > 0 && <span className="badge">{unread > 99 ? '99+' : unread}</span>}
+          </Link>
+          <Popover label="Account" button={<Avatar user={me} size={24} />} width={220}>
+            {() => (
+              <Menu>
+                <div className="account"><b>{me.name}</b><span className="muted">{me.email}</span></div>
+                <MenuItem onClick={logout}><LogOut size={15} /> Log out</MenuItem>
+              </Menu>
+            )}
+          </Popover>
+        </div>
       </header>
-      <nav className="rail" aria-label="Main"><Link to="/" className={`rail-item${inSettings || inDocs ? '' : ' on'}`}><span><LayoutGrid size={18} /></span>{t('space')}</Link>
+      <nav className="rail" aria-label="Main"><Link to="/" className={`rail-item${inSettings || inDocs || inNotifications ? '' : ' on'}`}><span><LayoutGrid size={18} /></span>{t('space')}</Link>
         <Link to="/docs" className={`rail-item${inDocs ? ' on' : ''}`}><span><FileText size={18} /></span>{t('docs')}</Link>
         <Link to="/settings/general" className={`rail-item rail-settings${inSettings ? ' on' : ''}`}><span><Settings size={18} /></span>{t('settings')}</Link>
       </nav>
       <div className="frame">
-        {inDocs ? null : inSettings ? <SettingsNav me={me} /> : <aside className="sidebar">
+        {inDocs || inNotifications ? null : inSettings ? <SettingsNav me={me} /> : <aside className="sidebar">
           <div className="sidebar-head">
             {t('space')}
             <button className="btn icon" aria-label={t('newSpace')} title={t('newSpace')} onClick={newSpace}><Plus size={16} /></button>

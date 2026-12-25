@@ -10,6 +10,7 @@ const toUtc = (s: string) => {
 const fromUtc = (d: Date) => d.toISOString().slice(0, 10);
 
 export const localDay = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const dateTime = (d: Date) => new Intl.DateTimeFormat(currentLocale(), { dateStyle: 'medium', timeStyle: 'short' }).format(d);
 export const today = () => localDay(new Date());
 export const addDays = (s: string, n: number) => fromUtc(new Date(toUtc(s).getTime() + n * DAY));
 export const diffDays = (a: string, b: string) => Math.round((toUtc(a).getTime() - toUtc(b).getTime()) / DAY);

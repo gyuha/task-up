@@ -1,5 +1,5 @@
 import {
-  Column, CreateDateColumn, Entity, EntitySubscriberInterface, EventSubscriber, type InsertEvent, JoinTable, ManyToMany, ManyToOne, OneToMany,
+  Column, CreateDateColumn, Entity, EntitySubscriberInterface, EventSubscriber, Index, type InsertEvent, JoinTable, ManyToMany, ManyToOne, OneToMany,
   PrimaryColumn, PrimaryGeneratedColumn, Unique, UpdateDateColumn, type Relation,
 } from 'typeorm';
 
@@ -242,6 +242,26 @@ export class Activity {
   @CreateDateColumn() createdAt: Date;
 }
 
+/** 내가 포함된 태스크를 남이 바꾼 일. 댓글이면 commentId, 상태 변경이면 from과 to(상태 이름)가 있다. */
+@Entity()
+export class Notification {
+  @PrimaryGeneratedColumn() id: number;
+  /** 받는 사람 */
+  @Index() @Column() userId: number;
+  @ManyToOne(() => User) user: Relation<User>;
+  @Column() taskId: number;
+  @ManyToOne(() => Task, { onDelete: 'CASCADE' }) task: Relation<Task>;
+  @Column() actorId: number;
+  @ManyToOne(() => User) actor: Relation<User>;
+  @Column('integer', { nullable: true }) commentId: number | null;
+  @ManyToOne(() => Comment, { onDelete: 'CASCADE' }) comment: Relation<Comment> | null;
+  @Column('text', { nullable: true }) from: string | null;
+  @Column('text', { nullable: true }) to: string | null;
+  @Column({ default: false }) read: boolean;
+  @Column({ default: false }) archived: boolean;
+  @CreateDateColumn() createdAt: Date;
+}
+
 @Entity()
 export class Attachment {
   @PrimaryGeneratedColumn() id: number;
@@ -270,5 +290,5 @@ export class CodeSubscriber implements EntitySubscriberInterface {
 }
 
 export const entities = [
-  User, Setting, OffidiaDoc, Session, ApiKey, Space, SpaceMember, Status, TaskList, Tag, CustomField, FieldValue, Task, TaskKeyAlias, Dependency, ChecklistItem, Comment, Activity, Attachment,
+  User, Setting, OffidiaDoc, Session, ApiKey, Space, SpaceMember, Status, TaskList, Tag, CustomField, FieldValue, Task, TaskKeyAlias, Dependency, ChecklistItem, Comment, Activity, Notification, Attachment,
 ];

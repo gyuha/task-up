@@ -97,6 +97,13 @@ export class Live implements OnApplicationBootstrap, OnModuleDestroy {
     this.send({ type: 'change', ...change });
   }
 
+  /** 알림이 바뀐 사람의 화면에만 알린다. */
+  notify(userIds: number[]) {
+    for (const [ws, { userId }] of this.clients) {
+      if (userIds.includes(userId) && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'notification' }));
+    }
+  }
+
   disconnect(session: string) {
     for (const [ws, client] of [...this.clients, ...this.docsClients]) if (client.session === session) ws.close();
   }
