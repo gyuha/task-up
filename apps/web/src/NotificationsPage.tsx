@@ -17,6 +17,9 @@ export function NotificationsPage() {
   const state = STATES.find((s) => s === params.get('state')) ?? 'unread';
   const space = spaces.data?.find((s) => String(s.id) === params.get('space'));
   const notifications = useNotifications(state, space?.id);
+  const send = useSend();
+  const newest = notifications.data?.[0]?.id;
+  const setAll = (patch: { read?: boolean; archived?: boolean }) => send.mutate(['PATCH', 'notifications', { state, spaceId: space?.id, upTo: newest, ...patch }]);
   const choose = (key: string, value: string | null) =>
     setParams((p) => { value === null ? p.delete(key) : p.set(key, value); return p; }, { replace: true });
 
@@ -35,6 +38,9 @@ export function NotificationsPage() {
             </Menu>
           )}
         </Popover>
+        <span className="grow" />
+        {state === 'unread' && <button type="button" className="btn" disabled={newest === undefined || send.isPending} onClick={() => setAll({ read: true })}><MailOpen size={14} /> {t('markAllRead')}</button>}
+        {state !== 'archived' && <button type="button" className="btn" disabled={newest === undefined || send.isPending} onClick={() => setAll({ archived: true })}><Archive size={14} /> {t('archiveAll')}</button>}
       </div>
       {notifications.data?.length === 0 && <p className="page-message">{t(`notifications_none_${state}`)}</p>}
       <ul>{notifications.data?.map((n) => <Row key={n.id} notification={n} />)}</ul>

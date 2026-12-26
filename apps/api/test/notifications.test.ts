@@ -146,6 +146,39 @@ it('다른 Space로 옮기면서 상태가 바뀌어도 알린다', async () => 
   expect(third.statuses.map((s: any) => s.name)).toContain(found.to);
 });
 
+it('보고 있던 목록만 한꺼번에 읽음·보관으로 바꾼다', async () => {
+  const { body: made } = await owner.post('/api/spaces').send({ name: '넷째' }).expect(201);
+  const fourth = (await owner.get('/api/spaces')).body.find((s: any) => s.id === made.id);
+  await owner.put(`/api/spaces/${fourth.id}/members/${ids.assignee}`).send({ role: 'viewer' }).expect(204);
+  const task = await newTask({ title: '한꺼번에', assigneeIds: [ids.assignee] }, fourth.lists[0].id);
+  const here = async (state: string) => (await inbox(assignee, `state=${state}&spaceId=${fourth.id}`)).map((n) => n.comment);
+  const all = (body: object, code = 204) => assignee.patch('/api/notifications').send({ spaceId: fourth.id, ...body }).expect(code);
+  for (const body of ['하나', '둘', '셋']) await comment(owner, task.id, body);
+  const elsewhere = (await inbox(assignee)).length - 3;
+  const others = (await inbox(owner)).length;
+  const upTo = (await inbox(assignee, `state=unread&spaceId=${fourth.id}`))[1].id;
+
+  // 화면을 본 뒤에 온 '셋'은 남고, 다른 Space와 다른 사람의 알림은 그대로다.
+  await all({ state: 'unread', upTo, read: true });
+  expect(await here('unread')).toEqual(['셋']);
+  expect(await here('read')).toEqual(['둘', '하나']);
+  expect(await inbox(assignee)).toHaveLength(elsewhere + 1);
+  expect(await inbox(owner)).toHaveLength(others);
+
+  // 읽음 목록을 보관해도 안 읽은 것은 그대로다.
+  await all({ state: 'read', upTo: upTo + 1000, archived: true });
+  expect(await here('archived')).toEqual(['둘', '하나']);
+  expect(await here('unread')).toEqual(['셋']);
+
+  await all({ state: 'unread', upTo }, 400);
+  await all({ state: 'unread', read: true }, 400);
+  await owner.delete(`/api/spaces/${fourth.id}/members/${ids.assignee}`).expect(204);
+  await assignee.patch('/api/notifications').send({ state: 'unread', upTo: upTo + 1000, archived: true }).expect(204);
+  expect(await inbox(assignee)).toEqual([]);
+  await owner.put(`/api/spaces/${fourth.id}/members/${ids.assignee}`).send({ role: 'viewer' }).expect(204);
+  expect(await here('unread')).toEqual(['셋']); // 볼 수 없던 Space의 알림은 바뀌지 않았다.
+});
+
 it('실시간 신호는 알림을 받은 사람에게만 간다', async () => {
   const { port } = app.getHttpServer().address() as AddressInfo;
   const listen = async (name: string) => {

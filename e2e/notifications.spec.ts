@@ -79,3 +79,41 @@ test('모든 Space의 알림을 모아 보고, 고른 Space로 거른다', async
   await filter('All Spaces');
   await expect(page.locator('.notification')).toHaveCount(2);
 });
+
+test('보고 있는 목록을 모두 읽음으로 바꾸고 모두 보관한다', async ({ page, browser }) => {
+  const { created, post } = await openList(page, 'list', [{ title: '첫 작업' }]);
+  const { id } = await post('spaces', { name: 'Second Space' });
+  const second = (await (await page.request.get('/api/spaces')).json()).find((s: any) => s.id === id);
+  const task = await post(`lists/${second.lists[0].id}/tasks`, { title: '둘째 작업' });
+  const other = await join(browser, page, 'Bo Ram');
+  for (const taskId of [created[0].id, created[0].id, task.id]) await other.request.post(`/api/tasks/${taskId}/comments`, { data: { body: '봤어요' } });
+  const rows = page.locator('.notification');
+  const readAll = page.getByRole('button', { name: 'Mark all as read' });
+  const archiveAll = page.getByRole('button', { name: 'Archive all' });
+
+  await bell(page).click();
+  await expect(rows).toHaveCount(3);
+  // 거른 Space의 알림만 바뀐다.
+  await page.getByRole('button', { name: 'Filter by Space' }).click();
+  await page.locator('.menu-item').filter({ hasText: 'Second Space' }).click();
+  await expect(rows).toHaveCount(1);
+  await readAll.click();
+  await expect(rows).toHaveCount(0);
+  await expect(readAll).toBeDisabled();
+  await expect(archiveAll).toBeDisabled();
+  await expect(bell(page).locator('.badge')).toHaveText('2');
+  await page.getByRole('button', { name: 'Filter by Space' }).click();
+  await page.locator('.menu-item').filter({ hasText: 'All Spaces' }).click();
+  await expect(rows).toHaveCount(2);
+  await archiveAll.click();
+  await expect(bell(page).locator('.badge')).toHaveCount(0);
+
+  await tab(page, 'Read').click();
+  await expect(rows).toHaveCount(1);
+  await expect(readAll).toHaveCount(0);
+  await archiveAll.click();
+  await expect(rows).toHaveCount(0);
+  await tab(page, 'Archived').click();
+  await expect(rows).toHaveCount(3);
+  await expect(archiveAll).toHaveCount(0);
+});
