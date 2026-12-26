@@ -11,6 +11,7 @@ import { Dependencies } from './Dependencies';
 import { FIELD_TYPES, FieldInput } from './FieldInput';
 import { localDay, longDate, shortDate } from './dates';
 import { AssigneeField, DateField, PriorityField, StatusField, TagField } from './fields';
+import { AddReaction, Reactions } from './Reactions';
 import { ListPicker } from './ListPicker';
 import { currentLocale, tr, trf, trv, trx } from './i18n';
 import { copyText, copyTaskId } from './clipboard';
@@ -88,7 +89,7 @@ const blurOnEnter = (e: KeyboardEvent<HTMLElement>) => {
 };
 
 function Detail({ task, change }: { task: TaskDetail; change: (patch: Patch, base?: Base) => void }) {
-  const { space, allTasks, statusOf, openTask } = useList();
+  const { space, canEdit, allTasks, statusOf, openTask } = useList();
   const parent = allTasks.find((t) => t.id === task.parentId);
   const row = (icon: ReactNode, label: string, field: ReactNode) => (
     <div className="field"><span className="field-label">{icon} {label}</span>{field}</div>
@@ -118,6 +119,10 @@ function Detail({ task, change }: { task: TaskDetail; change: (patch: Patch, bas
       </div>
       <EditingNote taskId={task.id} field="description" />
       <RichEditor value={task.description} taskId={task.id} save={(description, base) => change({ description }, { description: base })} />
+      <div className="reactions">
+        <Reactions reactions={task.reactions} taskId={task.id} commentId={null} />
+        {canEdit && <AddReaction taskId={task.id} commentId={null} className="reaction" />}
+      </div>
       {!task.parentId && <Subtasks task={task} />}
       <Checklist task={task} />
       <Dependencies task={task} />
@@ -281,7 +286,7 @@ const storedFeedWidth = () => {
 };
 
 function Feed({ task }: { task: TaskDetail }) {
-  const { users, me } = useList();
+  const { users, me, canEdit } = useList();
   const [width, setWidth] = useState(storedFeedWidth);
   // 끌어서 너비를 바꾼다. 왼쪽 가장자리를 왼쪽으로 끌수록 넓어지고, 상세 쪽이 최소 360px은 남는다.
   const startResize = (e: PointerEvent<HTMLDivElement>) => {
@@ -345,7 +350,14 @@ function Feed({ task }: { task: TaskDetail }) {
                       {editingId === item.id
                         ? <EditComment taskId={task.id} body={item.body} close={() => setEditingId(null)} save={(text) => send.mutateAsync(['PATCH', `comments/${item.id}`, { body: text }])} />
                         : <CommentBody body={item.body} taskId={task.id} />}
+                      {task.reactions.some((r) => r.commentId === item.id) && (
+                        <div className="reactions">
+                          <Reactions reactions={task.reactions} taskId={task.id} commentId={item.id} />
+                          {canEdit && <AddReaction taskId={task.id} commentId={item.id} className="reaction" />}
+                        </div>
+                      )}
                     </div>
+                    {canEdit && !task.reactions.some((r) => r.commentId === item.id) && <AddReaction taskId={task.id} commentId={item.id} className="tool on-hover" />}
                     {user.id === me.id && editingId !== item.id && (
                       <>
                         <button className="tool on-hover" aria-label={tr('tm_editComment')} disabled={editingId !== null} onClick={() => setEditingId(item.id)}><Pencil size={13} /></button>

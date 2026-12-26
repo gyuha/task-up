@@ -66,10 +66,13 @@ export type TaskLink = Pick<Task, 'id' | 'key' | 'title' | 'statusId' | 'listId'
 /** 주소와 복사에 쓰는 태스크 ID. 접두어가 있으면 POT-123, 없으면 예전 6자리 코드 */
 export const taskRef = (task: { key: string | null; code: string }) => task.key ?? task.code;
 export type Attachment = { id: number; name: string; mime: string; size: number; createdAt: string };
+/** commentId가 null이면 설명에 단 반응이다. */
+export type Reaction = { commentId: number | null; userId: number; emoji: string };
 export type TaskDetail = Task & {
   description: string;
   attachments: Attachment[];
   comments: { id: number; userId: number; body: string; createdAt: string; editedAt: string | null }[];
+  reactions: Reaction[];
   waitingOn: TaskLink[];
   blocking: TaskLink[];
   activities: { id: number; userId: number; field: string; from: string | null; to: string | null; createdAt: string }[];

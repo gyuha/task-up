@@ -39,6 +39,7 @@ lint 도구는 없다. e2e는 임시 `DATA_DIR`로 api(4311)·web(5311)을 새�
 - **동시 편집.** 제목·설명은 낙관적 잠금처럼 충돌하면 사용자에게 묻고(`ConflictDialog`), 담당자·태그는 각자 더하고 뺀 것을 합치며(`mergeIds`), 상태·우선순위·날짜는 마지막 저장이 이긴다.
 - **권한은 두 층.** 사용자 역할(`admin`/`member`)과 Space 멤버 역할(`admin`/`editor`/`viewer`). 서버 검사는 `AccessService.guard(user, 'space', id, 최소역할)`로 하고, 워크스페이스 관리자는 모든 Space의 관리자다. 마지막 Space 관리자 강등·제거는 서버가 막는다. 새 엔드포인트는 반드시 `guard`를 거친다.
 - **알림.** 태스크의 상태가 바뀌거나 댓글이 달리면 `NotificationsService.notify`가 담당자·만든 사람·댓글 쓴 사람(바꾼 본인 제외)에게 `Notification`을 만들고, `live.notify`로 그 사람의 화면에만 알린다. 알림함은 모든 Space를 합친 하나이고 Space는 필터다. 볼 수 없게 된 Space의 알림은 읽을 때 거른다.
+- **반응.** `Reaction`은 댓글 또는 태스크 설명(`commentId`가 null)에 단 이모지다. `PUT tasks/:id/reactions`·`PUT comments/:id/reactions`에 `{emoji, on}`을 보낸다. 선택 창(`Reactions.tsx`)의 이모지 자료는 `emojibase-data`를 창을 열 때 불러온다.
 - **사용자 상태** `pending`/`active`/`disabled`/`deleted`. `deleted`는 소프트 삭제라 행은 남지만 목록·멤버·로그인에서 빠진다(`auth.members()`가 거른다). 이메일은 유니크로 남는다.
 - **태스크 ID는 `Space.prefix`(대문자 2~6자, 만든 뒤 변경 불가)와 Space별 일련번호**(`POT-123`, `Task.key`). 번호는 `Space.taskSeq`가 올리며 지워도 줄지 않는다. 다른 Space로 옮기면 새 ID를 받고 예전 ID는 `TaskKeyAlias`로 계속 열린다. 접두어가 없는 예전 Space의 태스크는 `key`가 null이라 6자리 `code`(`CodeSubscriber`가 채움)를 주소에 쓴다. 숫자 id·5~6자리 코드·`key` 모두 `TasksService.idOf`가 받는다. 화면은 `taskRef(task)`(`key ?? code`)를 쓴다.
 - **Docs**(`apps/web/src/docs`, `docs.ts`)는 offidia 기능을 다시 만든 독립 영역이다. 자체 스타일(`offidia.css`)과 i18n(`docs/i18n.ts`)을 쓴다.

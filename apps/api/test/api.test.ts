@@ -806,3 +806,36 @@ describe('최근 상태 변경 표시', () => {
     expect(await read(`lists/${listId}`)).toBeNull();
   });
 });
+
+describe('이모지 반응', () => {
+  it('설명과 댓글에 따로 달고 떼며, 같은 이모지는 한 사람이 한 번만 단다', async () => {
+    const task = await newTask({ title: '반응' });
+    const { body: comment } = await alice.post(`/api/tasks/${task.id}/comments`).send({ body: '댓글' }).expect(201);
+    const [onTask, onComment] = [`/api/tasks/${task.id}/reactions`, `/api/comments/${comment.id}/reactions`];
+    const read = async () => (await alice.get(`/api/tasks/${task.id}`).expect(200)).body.reactions.map((r: any) => [r.commentId, r.userId, r.emoji]);
+    const [aliceId, bobId] = [(await alice.get('/api/auth/me')).body.id, (await bob.get('/api/auth/me')).body.id];
+
+    await Promise.all([1, 2, 3].map(() => alice.put(onTask).send({ emoji: '👍', on: true }).expect(204)));
+    await Promise.all([1, 2].map(() => bob.put(onComment).send({ emoji: '👍', on: true }).expect(204)));
+    await alice.put(onComment).send({ emoji: '🇰🇷', on: true }).expect(204);
+    expect(await read()).toEqual([[null, aliceId, '👍'], [comment.id, bobId, '👍'], [comment.id, aliceId, '🇰🇷']]);
+
+    // 남의 반응은 떼어지지 않고, 설명과 댓글의 같은 이모지는 서로 다르다.
+    await alice.put(onComment).send({ emoji: '👍', on: false }).expect(204);
+    await alice.put(onTask).send({ emoji: '👍', on: false }).expect(204);
+    expect(await read()).toEqual([[comment.id, bobId, '👍'], [comment.id, aliceId, '🇰🇷']]);
+
+    for (const emoji of ['', 'a', '1', '👍👍', '👍 좋아요']) await alice.put(onTask).send({ emoji, on: true }).expect(400);
+    await alice.delete(`/api/comments/${comment.id}`).expect(204);
+    expect(await read()).toEqual([]);
+    await alice.put(onComment).send({ emoji: '👍', on: true }).expect(404);
+  });
+
+  it('보기 전용 멤버는 반응을 달 수 없다', async () => {
+    const task = await newTask({ title: '보기 전용' });
+    const bobId = (await bob.get('/api/auth/me')).body.id;
+    await alice.put(`/api/spaces/${space.id}/members/${bobId}`).send({ role: 'viewer' }).expect(204);
+    await bob.put(`/api/tasks/${task.id}/reactions`).send({ emoji: '👍', on: true }).expect(403);
+    await alice.put(`/api/spaces/${space.id}/members/${bobId}`).send({ role: 'editor' }).expect(204);
+  });
+});

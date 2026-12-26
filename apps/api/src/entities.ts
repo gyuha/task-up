@@ -228,6 +228,21 @@ export class Comment {
   @Column('datetime', { nullable: true }) editedAt: Date | null;
 }
 
+/** 설명이나 댓글에 단 이모지 반응. commentId가 없으면 태스크 설명에 단 것이다. 한 사람이 같은 이모지를 두 번 달 수 없다. */
+@Entity()
+@Index(['taskId', 'userId', 'emoji'], { unique: true, where: '"commentId" IS NULL' })
+@Index(['commentId', 'userId', 'emoji'], { unique: true })
+export class Reaction {
+  @PrimaryGeneratedColumn() id: number;
+  @Column() taskId: number;
+  @ManyToOne(() => Task, { onDelete: 'CASCADE' }) task: Relation<Task>;
+  @Column('integer', { nullable: true }) commentId: number | null;
+  @ManyToOne(() => Comment, { onDelete: 'CASCADE' }) comment: Relation<Comment> | null;
+  @Column() userId: number;
+  @ManyToOne(() => User) user: Relation<User>;
+  @Column() emoji: string;
+}
+
 @Entity()
 export class Activity {
   @PrimaryGeneratedColumn() id: number;
@@ -290,5 +305,5 @@ export class CodeSubscriber implements EntitySubscriberInterface {
 }
 
 export const entities = [
-  User, Setting, OffidiaDoc, Session, ApiKey, Space, SpaceMember, Status, TaskList, Tag, CustomField, FieldValue, Task, TaskKeyAlias, Dependency, ChecklistItem, Comment, Activity, Notification, Attachment,
+  User, Setting, OffidiaDoc, Session, ApiKey, Space, SpaceMember, Status, TaskList, Tag, CustomField, FieldValue, Task, TaskKeyAlias, Dependency, ChecklistItem, Comment, Reaction, Activity, Notification, Attachment,
 ];

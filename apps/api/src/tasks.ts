@@ -1,6 +1,6 @@
 import {
   BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, Injectable,
-  NotFoundException, Param, ParseIntPipe, Patch, Post, Query, Res, UploadedFile, UseInterceptors,
+  NotFoundException, Param, ParseIntPipe, Patch, Post, Put, Query, Res, UploadedFile, UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -19,7 +19,7 @@ import { CurrentUser } from './current-user.js';
 import { uploadDir } from './config.js';
 import { matchesText } from './hangul.js';
 import { NotificationsService } from './notifications.js';
-import { Activity, Attachment, ChecklistItem, Comment, CustomField, Dependency, FieldValue, Space, Status, Tag, Task, TaskKeyAlias, TaskList, User } from './entities.js';
+import { Activity, Attachment, ChecklistItem, Comment, CustomField, Dependency, FieldValue, Reaction, Space, Status, Tag, Task, TaskKeyAlias, TaskList, User } from './entities.js';
 import { Live } from './live.js';
 import { SpacesService } from './spaces.js';
 import { trim } from './util.js';
@@ -83,6 +83,12 @@ class CommentDto {
   @trim @IsString() @IsNotEmpty() @MaxLength(100_000) body: string;
 }
 
+class ReactionDto {
+  @IsString() @MaxLength(40) emoji: string;
+  /** 달면 true, 떼면 false */
+  @IsBoolean() on: boolean;
+}
+
 class ChecklistDto {
   @trim @IsString() @IsNotEmpty() @MaxLength(500) title: string;
 }
@@ -95,6 +101,9 @@ class UpdateChecklistDto {
 /** 그사이 남이 더하거나 뺀 항목을 지키면서, 내가 더하고 뺀 것만 적용한다. */
 const mergeIds = (current: number[], base: number[], next: number[]) =>
   [...current.filter((id) => next.includes(id) || !base.includes(id)), ...next.filter((id) => !base.includes(id) && !current.includes(id))];
+
+/** 그림 문자(국기와 숫자 키 포함) 딱 하나인지 본다. */
+const isEmoji = (text: string) => [...new Intl.Segmenter().segment(text)].length === 1 && /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3/u.test(text);
 
 const URL_VALUE = /^https?:\/\/\S+$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -143,6 +152,7 @@ export class TasksService {
     @InjectRepository(Tag) private tags: Repository<Tag>,
     @InjectRepository(User) private users: Repository<User>,
     @InjectRepository(Comment) private comments: Repository<Comment>,
+    @InjectRepository(Reaction) private reactions: Repository<Reaction>,
     @InjectRepository(Activity) private activities: Repository<Activity>,
     @InjectRepository(ChecklistItem) private checklist: Repository<ChecklistItem>,
     @InjectRepository(Attachment) private attachments: Repository<Attachment>,
@@ -242,8 +252,9 @@ export class TasksService {
   async findOne(id: number) {
     const task = await this.load(id);
     const where = { taskId: id };
-    const [comments, activities, checklist, blocking, values] = await Promise.all([
+    const [comments, reactions, activities, checklist, blocking, values] = await Promise.all([
       this.comments.find({ where, order: { id: 'ASC' } }),
+      this.reactions.find({ select: { commentId: true, userId: true, emoji: true }, where, order: { id: 'ASC' } }),
       this.activities.find({ where, order: { id: 'ASC' } }),
       this.checklist.find({ where, order: { id: 'ASC' } }),
       this.dependencies.find({ where: { dependsOnId: id }, relations: { task: true } }),
@@ -252,7 +263,7 @@ export class TasksService {
     const link = ({ id, title, statusId, listId }: Task) => ({ id, title, statusId, listId });
     const { status: _status, list: _list, ...summary } = this.toSummary(task, values);
     return {
-      ...summary, description: task.description, attachments: task.attachments, comments, activities, checklist,
+      ...summary, description: task.description, attachments: task.attachments, comments, reactions, activities, checklist,
       waitingOn: task.waitingOn.map((d) => link(d.dependsOn)), blocking: blocking.map((d) => link(d.task)),
     };
   }
@@ -544,6 +555,25 @@ export class TasksService {
     this.live.changed({ taskId: comment.taskId });
   }
 
+  /** 태스크 설명에 반응을 달거나 뗀다. */
+  async reactToTask(taskId: number, dto: ReactionDto, user: User) {
+    await this.load(taskId);
+    await this.react(taskId, null, dto, user);
+  }
+
+  async reactToComment(id: number, dto: ReactionDto, user: User) {
+    const comment = await this.comments.findOneBy({ id });
+    if (!comment) throw new NotFoundException();
+    await this.react(comment.taskId, id, dto, user);
+  }
+
+  private async react(taskId: number, commentId: number | null, { emoji, on }: ReactionDto, user: User) {
+    if (!isEmoji(emoji)) throw new BadRequestException('Unknown emoji');
+    if (on) await this.reactions.createQueryBuilder().insert().values({ taskId, commentId, userId: user.id, emoji }).orIgnore().execute();
+    else await this.reactions.delete({ taskId, commentId: commentId ?? IsNull(), userId: user.id, emoji });
+    this.live.changed({ taskId });
+  }
+
   async addChecklistItem(taskId: number, title: string) {
     await this.load(taskId);
     const item = await this.checklist.save({ taskId, title });
@@ -687,6 +717,18 @@ export class TasksController {
   async removeComment(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: User) {
     await this.access.guard(user, 'comment', id, 'editor');
     return this.service.removeComment(id, user);
+  }
+
+  @Put('tasks/:id/reactions') @HttpCode(204)
+  async reactToTask(@Param('id', ParseIntPipe) id: number, @Body() dto: ReactionDto, @CurrentUser() user: User) {
+    await this.access.guard(user, 'task', id, 'editor');
+    return this.service.reactToTask(id, dto, user);
+  }
+
+  @Put('comments/:id/reactions') @HttpCode(204)
+  async reactToComment(@Param('id', ParseIntPipe) id: number, @Body() dto: ReactionDto, @CurrentUser() user: User) {
+    await this.access.guard(user, 'comment', id, 'editor');
+    return this.service.reactToComment(id, dto, user);
   }
 
   @Post('tasks/:id/checklist')
