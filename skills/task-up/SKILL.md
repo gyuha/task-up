@@ -66,7 +66,11 @@ node scripts/taskup.mjs docs get
 node scripts/taskup.mjs docs set ./doc.json
 ```
 
-## 3. Direct REST API Reference
+## 3. Commit Messages
+
+When you commit changes made for a task, start the subject with the task ID in brackets: `[POT-123] commit message`. Use the task's `key` exactly as returned, or its `code` if it has no `key`. This only sets the message format; commit only when the user or the workflow asks for it.
+
+## 4. Direct REST API Reference
 
 Every endpoint accepts `Authorization: Bearer <API_KEY>` or `X-API-Key: <API_KEY>`:
 
