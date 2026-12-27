@@ -1,7 +1,7 @@
 import {
   Archive, ArchiveRestore, Calendar, ChevronDown, ChevronUp, CircleDot, Flag, FolderInput, IdCard, Link2, ListChecks, Paperclip, Pencil, Plus, SendHorizontal, Tag, Trash2, UserRound, X,
 } from 'lucide-react';
-import { useEffect, useState, type FormEvent, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { useIsMutating } from '@tanstack/react-query';
 import { createPortal } from 'react-dom';
 import { Navigate, useParams } from 'react-router-dom';
@@ -285,6 +285,14 @@ const storedFeedWidth = () => {
   return Number.isFinite(saved) && saved >= FEED_MIN ? saved : FEED_DEFAULT;
 };
 
+/** 입력 상자의 여백이나 안내 문구를 눌러도 글을 쓸 수 있게 편집기에 커서를 둔다. */
+function focusEditor(e: MouseEvent<HTMLElement>) {
+  const target = e.target as Element;
+  if (!e.currentTarget.contains(target) || target.closest('button, input, [contenteditable="true"], .bubble')) return;
+  e.preventDefault();
+  e.currentTarget.querySelector<HTMLElement>('[contenteditable="true"]')?.focus();
+}
+
 function Feed({ task }: { task: TaskDetail }) {
   const { users, me, canEdit } = useList();
   const [width, setWidth] = useState(storedFeedWidth);
@@ -346,7 +354,16 @@ function Feed({ task }: { task: TaskDetail }) {
                   <div className="comment">
                     <Avatar user={user} size={32} />
                     <div className="grow">
-                      <div><b>{user.name}</b> <time>{time}</time>{item.editedAt && <span className="muted"> {tr('tm_edited')}</span>}</div>
+                      <div className="comment-head">
+                        <div className="grow"><b>{user.name}</b> <time>{time}</time>{item.editedAt && <span className="muted"> {tr('tm_edited')}</span>}</div>
+                        {canEdit && !task.reactions.some((r) => r.commentId === item.id) && <AddReaction taskId={task.id} commentId={item.id} className="tool on-hover" />}
+                        {user.id === me.id && editingId !== item.id && (
+                          <>
+                            <button className="tool on-hover" aria-label={tr('tm_editComment')} disabled={editingId !== null} onClick={() => setEditingId(item.id)}><Pencil size={13} /></button>
+                            <button className="tool on-hover" aria-label={tr('tm_deleteComment')} onClick={() => send.mutate(['DELETE', `comments/${item.id}`])}><Trash2 size={13} /></button>
+                          </>
+                        )}
+                      </div>
                       {editingId === item.id
                         ? <EditComment taskId={task.id} body={item.body} close={() => setEditingId(null)} save={(text) => send.mutateAsync(['PATCH', `comments/${item.id}`, { body: text }])} />
                         : <CommentBody body={item.body} taskId={task.id} />}
@@ -357,13 +374,6 @@ function Feed({ task }: { task: TaskDetail }) {
                         </div>
                       )}
                     </div>
-                    {canEdit && !task.reactions.some((r) => r.commentId === item.id) && <AddReaction taskId={task.id} commentId={item.id} className="tool on-hover" />}
-                    {user.id === me.id && editingId !== item.id && (
-                      <>
-                        <button className="tool on-hover" aria-label={tr('tm_editComment')} disabled={editingId !== null} onClick={() => setEditingId(item.id)}><Pencil size={13} /></button>
-                        <button className="tool on-hover" aria-label={tr('tm_deleteComment')} onClick={() => send.mutate(['DELETE', `comments/${item.id}`])}><Trash2 size={13} /></button>
-                      </>
-                    )}
                   </div>
                 )}
               </div>
@@ -372,7 +382,7 @@ function Feed({ task }: { task: TaskDetail }) {
         </div>
       </div>
       <EditingNote taskId={task.id} field="comment" />
-      <form className="composer" onSubmit={(e) => { e.preventDefault(); void post(); }}>
+      <form className="composer" onSubmit={(e) => { e.preventDefault(); void post(); }} onMouseDown={focusEditor}>
         <CommentEditor label={tr('tm_writeComment')} placeholder={tr('tm_writeComment')} taskId={task.id} value={body} onChange={setBody} onSubmit={() => void post()} />
         <div><span className="muted">{tr('tm_sendHint')}</span><button className="btn primary" aria-label={tr('tm_sendComment')} disabled={!body}><SendHorizontal size={14} /></button></div>
       </form>

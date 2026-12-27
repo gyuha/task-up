@@ -507,8 +507,12 @@ textarea.description { min-height: 180px; resize: vertical; border-color: var(--
 .activity-status i { display: inline-block; width: 8px; height: 8px; margin: 0 4px 0 2px; background: #999; border-radius: 2px; }
 time { flex: none; color: var(--text-3); font-size: 11px; }
 .comment { display: flex; gap: 8px; padding: 8px 24px; }
+.comment-head { display: flex; }
+.comment-head > button { flex: none; margin: -2px 0; }
+.comment:hover .comment-head > .on-hover { opacity: 1; }
 .comment p { margin-top: 4px; line-height: 21px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .composer { flex: none; margin: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.composer { cursor: text; }
 .composer:focus-within { border-color: var(--purple); }
 .comment-input { min-height: 40px; max-height: 200px; overflow: auto; outline: 0; line-height: 20px; overflow-wrap: anywhere; }
 .comment-body { margin-top: 4px; line-height: 21px; overflow-wrap: anywhere; outline: 0; }

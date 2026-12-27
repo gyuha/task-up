@@ -45,3 +45,16 @@ test('댓글과 설명에 이모지 반응을 달고, 다른 사람 화면에 �
   await expect(picker(page)).toHaveCount(0);
   await expect(page.getByRole('dialog', { name: '반응할 작업' })).toBeVisible();
 });
+
+test('댓글 본문은 버튼 자리를 비우지 않고 오른쪽 끝까지 쓴다', async ({ page }) => {
+  const { created } = await openList(page, 'list', [{ title: '긴 댓글' }]);
+  await page.request.post(`/api/tasks/${created[0].id}/comments`, { data: { body: '오른쪽 끝까지 채워야 하는 긴 댓글입니다. '.repeat(8) } });
+  await page.getByText('긴 댓글').click();
+  const comment = page.locator('.comment');
+  await comment.locator('.comment-body').hover();
+  const remove = comment.getByRole('button', { name: 'Delete comment' });
+  await expect(remove).toHaveCSS('opacity', '1');
+  const [body, button] = [(await comment.locator('.comment-body').boundingBox())!, (await remove.boundingBox())!];
+  expect(body.x + body.width).toBeCloseTo(button.x + button.width, 0);
+  expect(button.y + button.height).toBeLessThanOrEqual(body.y + 2);
+});

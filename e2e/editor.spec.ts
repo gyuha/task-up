@@ -613,3 +613,17 @@ test('편집기를 누르지 않고 바깥 파일 여러 개를 놓아도 모두
   expect(image.toString('base64')).toBe(png);
   expect(memo.toString('utf8')).toBe('안녕하세요');
 });
+
+test('댓글 상자의 여백이나 안내 문구를 눌러도 글을 쓸 수 있다', async ({ page }) => {
+  await openList(page, 'list', [{ title: '여백' }]);
+  await page.getByText('여백').click();
+  const box = page.getByRole('textbox', { name: 'Write a comment' });
+  const composer = page.locator('.composer');
+  await composer.click({ position: { x: 4, y: 4 } });
+  await expect(box).toBeFocused();
+  await page.keyboard.type('위쪽');
+  await page.getByLabel('Task title').click();
+  await composer.getByText('to send').click();
+  await page.keyboard.type(' 아래쪽');
+  await expect(box).toHaveText('위쪽 아래쪽');
+});
