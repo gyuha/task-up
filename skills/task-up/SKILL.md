@@ -53,6 +53,7 @@ node scripts/taskup.mjs comment <id|code> --body "## Done\n- **Fixed** the copy 
 #   # / ## / ### headings   - bullet / 1. numbered / - [ ] checklist (indent to nest)
 #   > quote   ``` code ```   ---   **bold** *italic* ~~strike~~ `code` [text](url) bare URLs
 #   | a | b |  tables (a |---|---| separator row under the header row is required)
+#   ```mermaid code blocks are drawn as charts (flowchart, sequenceDiagram, stateDiagram-v2, ...)
 
 # Change status by name (--create adds a missing status; Space admin only)
 node scripts/taskup.mjs set-status <id|code> "진행중"
@@ -66,11 +67,19 @@ node scripts/taskup.mjs docs get
 node scripts/taskup.mjs docs set ./doc.json
 ```
 
-## 3. Commit Messages
+## 3. Flows as Mermaid Charts
+
+When a description or comment you write contains a flow (a procedure, state changes, a decision with branches, or an exchange between people or systems), explain it in text first and then draw it in a ` ```mermaid ` block. Skip the chart when there is no flow, or when one sentence already says it.
+
+- Use `flowchart TD` for procedures and branches, `stateDiagram-v2` for states, `sequenceDiagram` for exchanges. Prefer top-down: comments are shown in a narrow panel.
+- Keep it to about 10 nodes with short labels in the reader's language. Quote labels that contain brackets or other symbols: `A["Pay (card)"]`.
+- If the app cannot draw a chart, it shows the code with the error, so check the syntax before posting.
+
+## 4. Commit Messages
 
 When you commit changes made for a task, start the subject with the task ID in brackets: `[POT-123] commit message`. Use the task's `key` exactly as returned, or its `code` if it has no `key`. This only sets the message format; commit only when the user or the workflow asks for it.
 
-## 4. Direct REST API Reference
+## 5. Direct REST API Reference
 
 Every endpoint accepts `Authorization: Bearer <API_KEY>` or `X-API-Key: <API_KEY>`:
 

@@ -15,6 +15,7 @@ import TextAlign from '@tiptap/extension-text-align';
 import { BackgroundColor, Color, TextStyle } from '@tiptap/extension-text-style';
 import { tr, trEn, trv } from '../i18n';
 import { openLightbox } from '../Lightbox';
+import { MermaidCharts } from './mermaid';
 import { MentionMenu, type MentionItem, type MentionMenuHandle } from './MentionMenu';
 import { SlashMenu, type SlashItem, type SlashMenuHandle } from './SlashMenu';
 
@@ -444,7 +445,7 @@ export function editorExtensions(upload: UploadFile, mentions: MentionSource, pl
     TextStyle, Color, BackgroundColor, TextAlign.configure({ types: ['heading', 'paragraph'] }),
     Video, Banner, Columns, Column, Button,
     Placeholder.configure({ placeholder: ({ node }) => (node.type.name === 'detailsSummary' ? tr('ed_toggleTitle') : placeholder) }),
-    Slash(upload, extras.slash), Mention(mentions), DropFiles(upload), ImageViewer,
+    Slash(upload, extras.slash), Mention(mentions), DropFiles(upload), ImageViewer, MermaidCharts,
     ...(extras.extensions ?? []),
   ];
 }

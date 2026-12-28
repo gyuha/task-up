@@ -627,3 +627,38 @@ test('댓글 상자의 여백이나 안내 문구를 눌러도 글을 쓸 수 �
   await page.keyboard.type(' 아래쪽');
   await expect(box).toHaveText('위쪽 아래쪽');
 });
+
+test('mermaid 코드 블록을 차트로 그리고, 누르면 코드를 고치며, 댓글에서는 크게 본다', async ({ page }) => {
+  const chart = (code: string) => JSON.stringify({ type: 'doc', content: [
+    { type: 'paragraph', content: [{ type: 'text', text: '처리 흐름' }] },
+    { type: 'codeBlock', attrs: { language: 'mermaid' }, content: [{ type: 'text', text: code }] },
+  ] });
+  const flow = 'flowchart TD\n  A[주문 접수] --> B{결제 확인}\n  B -->|성공| C[배송 시작]\n  B -->|실패| D[다시 결제]';
+  const { created } = await openList(page, 'list', [{ title: '차트', description: chart(flow) }]);
+  for (const body of [chart(flow), chart('flowchart TD\n  A[')]) await page.request.post(`/api/tasks/${created[0].id}/comments`, { data: { body } });
+  await page.getByText('차트').click();
+
+  // 설명: 차트만 보이고, 누르면 코드가 나타나 고친 대로 다시 그린다.
+  const image = editorOf(page).getByRole('img', { name: 'Mermaid chart' });
+  await expect(image).toBeVisible();
+  expect(await image.evaluate((el: HTMLImageElement) => el.decode().then(() => el.naturalWidth))).toBeGreaterThan(100);
+  const source = editorOf(page).locator('pre');
+  await expect(source).toBeHidden();
+  const before = await image.getAttribute('src');
+  await image.click();
+  await expect(source).toBeVisible();
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowDown');
+  await page.keyboard.type('  C --> E[끝]\n');
+  await expect(image).not.toHaveAttribute('src', before!);
+  await page.getByLabel('Task title').click();
+  await expect(source).toBeHidden();
+  await expect.poll(async () => (await (await page.request.get(`/api/tasks/${created[0].id}`)).json()).description).toContain('E[끝]');
+
+  // 댓글: 누르면 크게 보고, 그릴 수 없으면 까닭과 코드를 보여 준다.
+  const comments = page.locator('.comment');
+  await comments.first().getByRole('img', { name: 'Mermaid chart' }).click();
+  await expect(page.getByRole('dialog', { name: 'Mermaid chart' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(comments.last()).toContainText('This chart cannot be drawn.');
+  await expect(comments.last().locator('pre')).toBeVisible();
+});
