@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { Clock, Dumbbell, Flag, Hand, Hash, Lightbulb, PawPrint, Pizza, Plane, Search, Smile, SmilePlus, type LucideIcon } from 'lucide-react';
-import { useRef, useState } from 'react';
-import { useSend, type Reaction } from './api';
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { useSend, type Reaction, type User } from './api';
 import { useList } from './context';
 import { matchesText } from './hangul';
 import { tr, trf, useI18n } from './i18n';
-import { Popover } from './ui';
+import { Avatar, Popover } from './ui';
 
 /** emojibase의 분류 번호와 아이콘. 2번은 피부색 같은 조각이라 뺀다. */
 const GROUPS: [id: number, icon: LucideIcon][] = [
@@ -32,6 +33,8 @@ async function loadEmojis() {
   });
 }
 
+const useEmojis = () => useQuery({ queryKey: ['emojis'], queryFn: loadEmojis, staleTime: Infinity });
+
 /** 댓글이나 설명(commentId가 null)에 단 반응을 바꾼다. */
 function useReact(taskId: number, commentId: number | null) {
   const send = useSend();
@@ -50,14 +53,52 @@ export function Reactions({ reactions, taskId, commentId }: Target & { reactions
     <>
       {[...groups].map(([emoji, userIds]) => {
         const mine = userIds.includes(me.id);
-        const names = userIds.map((id) => (id === me.id ? tr('tm_you') : users.find((u) => u.id === id)?.name ?? tr('tm_newMember'))).join(', ');
+        const people = userIds.map((id) => {
+          const user = users.find((u) => u.id === id);
+          return { id, user, name: id === me.id ? tr('tm_you') : user?.name ?? tr('tm_newMember') };
+        });
         return (
-          <button key={emoji} type="button" className="reaction" aria-pressed={mine} aria-label={`${emoji} ${userIds.length}: ${names}`} title={names} disabled={!canEdit} onClick={() => react(emoji, !mine)}>
-            <span className="emoji">{emoji}</span> {userIds.length}
-          </button>
+          <WhoReacted key={emoji} emoji={emoji} people={people}>
+            <button type="button" className="reaction" aria-pressed={mine} aria-label={`${emoji} ${userIds.length}: ${people.map((p) => p.name).join(', ')}`} disabled={!canEdit} onClick={() => react(emoji, !mine)}>
+              <span className="emoji">{emoji}</span> {userIds.length}
+            </button>
+          </WhoReacted>
         );
       })}
     </>
+  );
+}
+
+/** 반응에 마우스를 올리거나 초점을 주면 누가 눌렀는지 보여 준다. 누를 수 없는 버튼(viewer)은 마우스 이벤트를 받지 않아 감싸서 받는다. */
+function WhoReacted({ emoji, people, children }: { emoji: string; people: { id: number; user?: User; name: string }[]; children: ReactNode }) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const show = (e: { currentTarget: HTMLElement }) => setAnchor(e.currentTarget);
+  const hide = () => setAnchor(null);
+  return (
+    <span className="reaction-who" onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide}>
+      {children}
+      {anchor && <WhoCard anchor={anchor} emoji={emoji} people={people} />}
+    </span>
+  );
+}
+
+function WhoCard({ anchor, emoji, people }: { anchor: HTMLElement; emoji: string; people: { id: number; user?: User; name: string }[] }) {
+  const { lang } = useI18n();
+  const name = useEmojis().data?.find((e) => e.emoji === emoji)?.[lang === 'ko' ? 'ko' : 'en'];
+  const card = useRef<HTMLDivElement>(null);
+  const [style, setStyle] = useState<CSSProperties>({ visibility: 'hidden' });
+  useLayoutEffect(() => {
+    const a = anchor.getBoundingClientRect();
+    const { offsetWidth: w, offsetHeight: h } = card.current!;
+    const below = a.bottom + 6;
+    setStyle({ left: Math.max(8, Math.min(a.left, window.innerWidth - w - 8)), top: below + h < window.innerHeight - 8 ? below : Math.max(8, a.top - h - 6) });
+  }, [anchor, name, people.length]);
+  return createPortal(
+    <div ref={card} className="popover who-card" role="tooltip" style={style}>
+      {name && <p className="muted">{name}</p>}
+      <ul>{people.map((p) => <li key={p.id}>{p.user && <Avatar user={p.user} size={24} />}<span className="grow">{p.name}</span><span className="emoji">{emoji}</span></li>)}</ul>
+    </div>,
+    document.body,
   );
 }
 
@@ -75,7 +116,7 @@ function EmojiPicker({ pick }: { pick: (emoji: string) => void }) {
   const [query, setQuery] = useState('');
   const [recent] = useState(recentEmojis);
   const scroll = useRef<HTMLDivElement>(null);
-  const { data: emojis = [], isPending } = useQuery({ queryKey: ['emojis'], queryFn: loadEmojis, staleTime: Infinity });
+  const { data: emojis = [], isPending } = useEmojis();
   const names = new Map(emojis.map((e) => [e.emoji, e[lang === 'ko' ? 'ko' : 'en']]));
   const grid = (list: string[]) => (
     <div className="emoji-picker-grid">

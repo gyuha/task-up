@@ -523,6 +523,11 @@ time { flex: none; color: var(--text-3); font-size: 11px; }
 .reaction:enabled:hover { background: #f7f7f7; }
 .reaction[aria-pressed='true'] { color: var(--purple); background: var(--purple-soft); border-color: var(--purple); }
 .reaction .emoji { font-size: 14px; line-height: 1; }
+.reaction-who { display: inline-flex; }
+.who-card { width: 220px; padding: 8px; font-size: 12px; pointer-events: none; }
+.who-card p { margin: 0; padding: 2px 4px 6px; }
+.who-card ul { margin: 0; padding: 0; list-style: none; }
+.who-card li { display: flex; align-items: center; gap: 8px; padding: 4px; }
 .emoji-picker { display: flex; flex-direction: column; height: 380px; }
 .emoji-picker-search { display: flex; flex: none; align-items: center; gap: 6px; height: 32px; margin: 12px 12px 4px; padding: 0 10px; color: var(--text-3); background: #f5f5f5; border-bottom: 2px solid var(--purple); border-radius: 6px; }
 .emoji-picker-search input { flex: 1; min-width: 0; color: var(--text); background: none; border: 0; outline: 0; }

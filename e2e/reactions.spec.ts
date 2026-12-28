@@ -29,6 +29,13 @@ test('댓글과 설명에 이모지 반응을 달고, 다른 사람 화면에 �
   await thumbs.click();
   await expect(thumbs).toHaveAccessibleName('👍 2: Bo Ram, You');
   await expect(thumbs).toHaveAttribute('aria-pressed', 'true');
+  // 마우스를 올리면 누가 눌렀는지 보이고, 벗어나면 사라진다.
+  await thumbs.hover();
+  const who = page.getByRole('tooltip');
+  await expect(who).toContainText('thumbs up');
+  await expect(who.getByRole('listitem')).toHaveText([/Bo Ram.*👍/, /You.*👍/]);
+  await page.mouse.move(0, 0);
+  await expect(who).toHaveCount(0);
   await expect(comment(other).getByRole('button', { name: /^👍 2/ })).toBeVisible();
   await thumbs.click();
   await expect(thumbs).toHaveAccessibleName('👍 1: Bo Ram');
