@@ -11,6 +11,10 @@ test('댓글과 설명에 이모지 반응을 달고, 다른 사람 화면에 �
   const comment = (p: Page) => p.locator('.comment').filter({ hasText: '확인했습니다' });
   const detail = (p: Page) => p.locator('.detail');
 
+  // 첫 반응을 달기 전에도 버튼은 댓글 아래에 있다.
+  const [body, add] = [(await comment(other).locator('.comment-body').boundingBox())!, (await comment(other).getByRole('button', { name: 'Add reaction' }).boundingBox())!];
+  expect(add.y).toBeGreaterThanOrEqual(body.y + body.height);
+
   // 남의 댓글에도 달 수 있다. 한국어로도 찾는다.
   await comment(other).hover();
   await comment(other).getByRole('button', { name: 'Add reaction' }).click();

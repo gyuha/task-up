@@ -356,7 +356,6 @@ function Feed({ task }: { task: TaskDetail }) {
                     <div className="grow">
                       <div className="comment-head">
                         <div className="grow"><b>{user.name}</b> <time>{time}</time>{item.editedAt && <span className="muted"> {tr('tm_edited')}</span>}</div>
-                        {canEdit && !task.reactions.some((r) => r.commentId === item.id) && <AddReaction taskId={task.id} commentId={item.id} className="tool on-hover" />}
                         {user.id === me.id && editingId !== item.id && (
                           <>
                             <button className="tool on-hover" aria-label={tr('tm_editComment')} disabled={editingId !== null} onClick={() => setEditingId(item.id)}><Pencil size={13} /></button>
@@ -367,7 +366,7 @@ function Feed({ task }: { task: TaskDetail }) {
                       {editingId === item.id
                         ? <EditComment taskId={task.id} body={item.body} close={() => setEditingId(null)} save={(text) => send.mutateAsync(['PATCH', `comments/${item.id}`, { body: text }])} />
                         : <CommentBody body={item.body} taskId={task.id} />}
-                      {task.reactions.some((r) => r.commentId === item.id) && (
+                      {(canEdit || task.reactions.some((r) => r.commentId === item.id)) && (
                         <div className="reactions">
                           <Reactions reactions={task.reactions} taskId={task.id} commentId={item.id} />
                           {canEdit && <AddReaction taskId={task.id} commentId={item.id} className="reaction" />}
